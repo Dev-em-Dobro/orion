@@ -8,6 +8,8 @@
 export const HUBLA_OFFER_IDS_PRO_OFICIAIS = [
   "XaY8QNfZlOO1XBgjzMfY",
   "drj7n2oUUYP5CBvzu7b7",
+  // PRO do funil /v-class: cópia do à vista, só muda o pós-compra (página de upsell do funil).
+  "iuuGi4K9xp2DMDMs7aZZ",
 ] as const;
 export const HUBLA_OFFER_IDS_ELITE_OFICIAIS = [
   "v1SsMcVXNip7Mn5A2pNH",
@@ -15,13 +17,16 @@ export const HUBLA_OFFER_IDS_ELITE_OFICIAIS = [
   "1mGgy9MVD11CJdnsLEov",
   "cXqc4mz6YZFE4GKjGFUz",
 ] as const;
-/** F042 — Black Infinita 2026: mesma cortesia Pro 90d do Elite (Club = vitalício). */
+/** F042 — Black Infinita 2026: cortesia Pro de 1 ano (Club = vitalício). */
 export const HUBLA_OFFER_IDS_BLACK_INFINITA_OFICIAIS = [
   "YKPMuMwSBhPBb7UUuDlX",
   "NZKc6aZXwbD4ihw9vvPN",
   "6njIGlJgossHQysj6WA7",
+  "WzHaleRp5TWfaCiCyR2u",
+  "aOdZtdHjFnnoeWaVPNHy",
+  "aKMxLQaZtYwZO8NCHf74",
 ] as const;
-/** Produto Hubla "DevQuest 2.0 - Black Friday" que hospeda as 3 ofertas. */
+/** Produto Hubla "DevQuest 2.0 - Black Friday" que hospeda as ofertas Black. */
 export const HUBLA_PRODUCT_ID_BLACK_FRIDAY = "hXQcK8O5fZGvRK4RVMxJ";
 
 function collectIds(raws: Array<string | undefined | readonly string[]>): string[] {
@@ -65,6 +70,14 @@ export function idsOfertaEliteHubla(): string[] {
     ...HUBLA_OFFER_IDS_ELITE_OFICIAIS,
     ...HUBLA_OFFER_IDS_BLACK_INFINITA_OFICIAIS,
     process.env.HUBLA_OFFER_ID_ELITE,
+    process.env.HUBLA_OFFER_ID_BLACK_INFINITA,
+  ]);
+}
+
+/** Ofertas que recebem a duração especial de 1 ano no Orion. */
+export function idsOfertaBlackInfinitaHubla(): string[] {
+  return collectIds([
+    ...HUBLA_OFFER_IDS_BLACK_INFINITA_OFICIAIS,
     process.env.HUBLA_OFFER_ID_BLACK_INFINITA,
   ]);
 }

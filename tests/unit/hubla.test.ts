@@ -8,6 +8,7 @@ const { prismaMock } = vi.hoisted(() => ({
     },
     hublaEntitlement: {
       upsert: vi.fn(),
+      update: vi.fn(),
       findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
@@ -17,9 +18,10 @@ const { prismaMock } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }));
 
 import { interpretarEventoHubla } from "@/lib/hubla/interpretar";
-import { idsOfertaEliteHubla, idsOfertaProHubla } from "@/lib/hubla/produtos";
+import { idsOfertaBlackInfinitaHubla, idsOfertaEliteHubla, idsOfertaProHubla } from "@/lib/hubla/produtos";
 import { normalizarEmailHubla } from "@/lib/hubla/normalizar";
 import { processarWebhookHubla } from "@/lib/hubla/repositorio";
+import { concederCortesiaPro } from "@/lib/planos/cortesia-pro";
 
 describe("hubla interpretar", () => {
   it("member_added concede acesso", () => {
@@ -330,14 +332,46 @@ describe("hubla interpretar", () => {
   const filtroBlack = {
     productIds: [produtoClub, catalogBf],
     offerIdsPro: [ofertaProCopia, ofertaProOficial],
-    offerIdsElite: [
-      ofertaElite,
-      "YKPMuMwSBhPBb7UUuDlX",
-      "NZKc6aZXwbD4ihw9vvPN",
-      "6njIGlJgossHQysj6WA7",
-    ],
+    offerIdsElite: idsOfertaEliteHubla(),
+    offerIdsBlack: idsOfertaBlackInfinitaHubla(),
     eliteProductIds: [produtoClub, catalogBf],
   };
+
+  it("F042 — produto Black sem offers também recebe 1 ano", () => {
+    const acao = interpretarEventoHubla({
+      type: "customer.member_added",
+      event: {
+        product: { id: catalogBf },
+        user: { email: "black@example.com" },
+        subscription: { status: "active" },
+      },
+    }, filtroBlack);
+    expect(acao.acao === "conceder" && acao.cortesiaProAnual).toBe(true);
+  });
+
+  it.each([
+    ["WzHaleRp5TWfaCiCyR2u", "não alunos parcelamento interno"],
+    ["aOdZtdHjFnnoeWaVPNHy", "alunos parcelamento interno"],
+    ["aKMxLQaZtYwZO8NCHf74", "alunos 2025 parcelamento interno"],
+  ])("F042 — oferta nova %s (%s) concede acesso e trial anual", (oferta) => {
+    const acao = interpretarEventoHubla({
+      type: "customer.member_added",
+      event: {
+        product: { id: oferta, name: "DevQuest 2.0 - Black Friday" },
+        products: [{
+          id: catalogBf,
+          offers: [{ id: oferta }],
+        }],
+        user: { email: "comprador@example.com" },
+        subscription: { status: "active" },
+      },
+    }, filtroBlack);
+    expect(acao.acao).toBe("conceder");
+    if (acao.acao !== "conceder") return;
+    expect(acao.productId).toBe(catalogBf);
+    expect(acao.chaveEntitlement).toBe(catalogBf);
+    expect(acao.cortesiaProAnual).toBe(true);
+  });
 
   it("F042 — payload BF: product.id = offer não alunos → cortesia", () => {
     const oferta = "6njIGlJgossHQysj6WA7";
@@ -362,6 +396,7 @@ describe("hubla interpretar", () => {
     if (acao.acao !== "conceder") return;
     expect(acao.productId).toBe(catalogBf);
     expect(acao.cortesiaPro).toBe(true);
+    expect(acao.cortesiaProAnual).toBe(true);
   });
 
   it("F042 — payload BF: product.id = offer Black alunos → cortesia", () => {
@@ -387,6 +422,7 @@ describe("hubla interpretar", () => {
     if (acao.acao !== "conceder") return;
     expect(acao.productId).toBe(catalogBf);
     expect(acao.cortesiaPro).toBe(true);
+    expect(acao.cortesiaProAnual).toBe(true);
   });
 });
 
@@ -471,14 +507,42 @@ describe("hubla processarWebhookHubla", () => {
   });
 });
 
+describe("F042 — prazo Black no Orion", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    delete process.env.HUBLA_PRODUCT_ID_PRO;
+  });
+
+  it("estende trial vigente de 90 dias até 1 ano, sem renovar em redelivery", async () => {
+    process.env.HUBLA_PRODUCT_ID_PRO = "trial-pro-2026-11";
+    const entrada = new Date("2026-10-29T12:00:00-03:00");
+    const fimAnual = new Date("2027-10-29T23:59:59.999-03:00");
+    prismaMock.hublaEntitlement.findUnique.mockResolvedValueOnce({
+      status: "ativo", product_id: "trial-pro-2026-11",
+      expires_at: new Date("2027-01-27T23:59:59.999-03:00"),
+    });
+    expect(await concederCortesiaPro("aluno@example.com", entrada, true)).toBe("criado");
+    expect(prismaMock.hublaEntitlement.update).toHaveBeenCalledWith({
+      where: { email_product_id: { email: "aluno@example.com", product_id: "trial-pro-2026-11" } },
+      data: { expires_at: fimAnual },
+    });
+    prismaMock.hublaEntitlement.findUnique.mockResolvedValueOnce({
+      status: "ativo", product_id: "trial-pro-2026-11", expires_at: fimAnual,
+    });
+    expect(await concederCortesiaPro("aluno@example.com", entrada, true)).toBe("ja_ativo");
+    expect(prismaMock.hublaEntitlement.update).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("idsOfertaProHubla", () => {
-  it("inclui PRO à vista e PRO Mensal sem env", () => {
+  it("inclui PRO à vista, PRO Mensal e o PRO do funil /v-class sem env", () => {
     const prev = process.env.HUBLA_OFFER_ID_PRO;
     delete process.env.HUBLA_OFFER_ID_PRO;
     expect(idsOfertaProHubla()).toEqual(
       expect.arrayContaining([
         "XaY8QNfZlOO1XBgjzMfY",
         "drj7n2oUUYP5CBvzu7b7",
+        "iuuGi4K9xp2DMDMs7aZZ",
       ]),
     );
     expect(idsOfertaProHubla()).not.toContain("1mGgy9MVD11CJdnsLEov");
