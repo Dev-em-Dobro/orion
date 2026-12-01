@@ -8,6 +8,8 @@
 export const HUBLA_OFFER_IDS_PRO_OFICIAIS = [
   "XaY8QNfZlOO1XBgjzMfY",
   "drj7n2oUUYP5CBvzu7b7",
+  // PRO do funil /v-class: cópia do à vista, só muda o pós-compra (página de upsell do funil).
+  "iuuGi4K9xp2DMDMs7aZZ",
 ] as const;
 export const HUBLA_OFFER_IDS_ELITE_OFICIAIS = [
   "v1SsMcVXNip7Mn5A2pNH",

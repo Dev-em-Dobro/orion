@@ -535,13 +535,14 @@ describe("F042 — prazo Black no Orion", () => {
 });
 
 describe("idsOfertaProHubla", () => {
-  it("inclui PRO à vista e PRO Mensal sem env", () => {
+  it("inclui PRO à vista, PRO Mensal e o PRO do funil /v-class sem env", () => {
     const prev = process.env.HUBLA_OFFER_ID_PRO;
     delete process.env.HUBLA_OFFER_ID_PRO;
     expect(idsOfertaProHubla()).toEqual(
       expect.arrayContaining([
         "XaY8QNfZlOO1XBgjzMfY",
         "drj7n2oUUYP5CBvzu7b7",
+        "iuuGi4K9xp2DMDMs7aZZ",
       ]),
     );
     expect(idsOfertaProHubla()).not.toContain("1mGgy9MVD11CJdnsLEov");
