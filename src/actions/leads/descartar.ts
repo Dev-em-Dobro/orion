@@ -6,14 +6,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { mensagemEscopo, requireTenant } from "@/lib/db/scoped";
 import {
-  mensagemEscopo,
-  requireLeadOwned,
-  requireTenant,
-} from "@/lib/db/scoped";
-import { mudarStatus, statusAoRestaurar } from "@/lib/leads/status";
-
-const MOTIVO_MAX = 140;
+  descartarLeadDoUsuario,
+  MOTIVO_DESCARTE_MAX as MOTIVO_MAX,
+  restaurarLeadDoUsuario,
+} from "@/lib/leads/acoes";
+import { mudarStatus } from "@/lib/leads/status";
 
 const schemaDescartar = z.object({
   lead_id: z.string().cuid("lead_id inválido"),
@@ -55,12 +54,12 @@ export async function descartarLead(
   }
 
   try {
-    const { lead } = await requireLeadOwned(parsed.data.lead_id);
-
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: mudarStatus("descartado", { motivo: parsed.data.motivo }),
-    });
+    const { userId } = await requireTenant();
+    await descartarLeadDoUsuario(
+      userId,
+      parsed.data.lead_id,
+      parsed.data.motivo,
+    );
 
     revalidar();
     return { kind: "ok", status: "descartado" };
@@ -135,28 +134,14 @@ export async function restaurarLead(
   }
 
   try {
-    const { lead, userId } = await requireLeadOwned(parsed.data.lead_id);
-
-    if (lead.status !== "descartado") {
-      // Idempotente: restaurar quem não está descartado não é erro nem no-op
-      // silencioso — devolve o estado atual.
-      return { kind: "ok", status: lead.status };
-    }
-
-    // "Tem score confirmado" hoje = tem Diagnóstico. Quando a F025 entrar,
-    // o critério passa a ser `score_estimado = false`.
-    const diagnosticos = await prisma.diagnostico.count({
-      where: { lead_id: lead.id, user_id: userId },
-    });
-    const destino = statusAoRestaurar(diagnosticos > 0);
-
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: mudarStatus(destino),
-    });
+    const { userId } = await requireTenant();
+    // Idempotente: restaurar quem não está descartado não é erro nem no-op
+    // silencioso — devolve o estado atual.
+    const r = await restaurarLeadDoUsuario(userId, parsed.data.lead_id);
+    if (!r.mudou) return { kind: "ok", status: r.status };
 
     revalidar();
-    return { kind: "ok", status: destino };
+    return { kind: "ok", status: r.status };
   } catch (e) {
     const escopo = mensagemEscopo(e);
     if (escopo) return { kind: "erro", mensagem: escopo };

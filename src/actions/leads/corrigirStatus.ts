@@ -10,9 +10,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
-import { mensagemEscopo, requireLeadOwned } from "@/lib/db/scoped";
-import { mudarStatus } from "@/lib/leads/status";
+import { mensagemEscopo, requireTenant } from "@/lib/db/scoped";
+import { corrigirStatusDoLead } from "@/lib/leads/acoes";
 
 const schema = z.object({
   lead_id: z.string().cuid("lead_id inválido"),
@@ -48,15 +47,15 @@ export async function corrigirStatus(
   }
 
   try {
-    const { lead } = await requireLeadOwned(parsed.data.lead_id);
-
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: mudarStatus(parsed.data.status),
-    });
+    const { userId } = await requireTenant();
+    const r = await corrigirStatusDoLead(
+      userId,
+      parsed.data.lead_id,
+      parsed.data.status,
+    );
 
     revalidatePath("/leads");
-    revalidatePath(`/leads/${lead.id}`);
+    revalidatePath(`/leads/${r.lead_id}`);
     revalidatePath("/");
 
     return { kind: "ok", status: parsed.data.status };

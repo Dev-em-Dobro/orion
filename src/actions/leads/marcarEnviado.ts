@@ -5,9 +5,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
-import { mensagemEscopo, requireAbordagemOwned } from "@/lib/db/scoped";
-import { mudarStatus } from "@/lib/leads/status";
+import { mensagemEscopo, requireTenant } from "@/lib/db/scoped";
+import { marcarAbordagemEnviada } from "@/lib/leads/acoes";
 
 const schema = z.object({
   abordagem_id: z.string().cuid("abordagem_id inválido"),
@@ -28,32 +27,14 @@ export async function marcarEnviado(
   }
 
   try {
-    const { abordagem } = await requireAbordagemOwned(parsed.data.abordagem_id);
-
-    const promove =
-      abordagem.lead.status === "priorizado" ||
-      abordagem.lead.status === "enriquecido";
-
-    await prisma.$transaction([
-      prisma.abordagem.update({
-        where: { id: abordagem.id },
-        data: { enviado: true, enviado_em: new Date() },
-      }),
-      ...(promove
-        ? [
-            prisma.lead.update({
-              where: { id: abordagem.lead_id },
-              data: mudarStatus("contatado"),
-            }),
-          ]
-        : []),
-    ]);
+    const { userId } = await requireTenant();
+    const r = await marcarAbordagemEnviada(userId, parsed.data.abordagem_id);
 
     revalidatePath("/leads");
 
     return {
       kind: "ok",
-      mensagem: promove
+      mensagem: r.promoveu
         ? "Enviada ✓ — Lead movido para contatado."
         : "Enviada ✓.",
     };

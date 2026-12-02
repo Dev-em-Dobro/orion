@@ -13,13 +13,9 @@ import { QuotaExcedidaError } from "@/lib/limites/erros";
 // gate, que importa `next/navigation`, e isso entraria em todo consumidor.
 import { LimiteDoPlanoError, RecursoDoPlanoError } from "@/lib/planos/erros";
 import { CifraError } from "@/lib/seguranca/cifra";
+import { TenantNotFoundError } from "./erros-tenant";
 
-export class TenantNotFoundError extends Error {
-  constructor(recurso = "Recurso") {
-    super(`${recurso} não encontrado`);
-    this.name = "TenantNotFoundError";
-  }
-}
+export { TenantNotFoundError };
 
 export type TenantContext = {
   user: AuthUser;

@@ -3,7 +3,7 @@
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { magicLink } from "better-auth/plugins";
+import { magicLink, mcp } from "better-auth/plugins";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/db";
 import { sendMagicLinkEmail } from "@/lib/email";
@@ -81,6 +81,18 @@ export const auth = betterAuth({
       expiresIn: 60 * 5,
       sendMagicLink: async ({ email, url }) => {
         await sendMagicLinkEmail({ to: email, url });
+      },
+    }),
+    // F046 / ADR-018 — servidor OAuth do MCP do Orion (DCR + PKCE). O
+    // consentimento é forçado em `/api/auth/[...all]` (prompt=consent): sem
+    // ele, qualquer cliente registrado dinamicamente receberia token de um
+    // aluno logado sem tela nenhuma.
+    mcp({
+      loginPage: "/login",
+      resource: `${new URL(env.baseURL).origin}/api/mcp`,
+      oidcConfig: {
+        loginPage: "/login",
+        consentPage: "/mcp/autorizar",
       },
     }),
     nextCookies(),

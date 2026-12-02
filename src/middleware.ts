@@ -23,7 +23,9 @@ function isProtectedPath(pathname: string): boolean {
     // devolver um 404 depois de logar. O `matcher` abaixo continua listando a
     // rota porque precisa ser estático; quem decide é esta função.
     (PLANOS_NA_UI && pathname.startsWith("/planos")) ||
-    pathname.startsWith("/ativar-acesso")
+    pathname.startsWith("/ativar-acesso") ||
+    // F046 — tela de autorização do MCP.
+    pathname.startsWith("/mcp")
   );
 }
 
@@ -66,6 +68,7 @@ export const config = {
     "/skills/:path*",
     "/planos",
     "/ativar-acesso",
+    "/mcp/:path*",
     "/login",
   ],
 };
