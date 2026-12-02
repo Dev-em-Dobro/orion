@@ -126,7 +126,8 @@ export function ferramentasDoAgente(userId: string) {
             dores: true,
             abordagens: {
               // Sem o texto: o agente não precisa reproduzir a mensagem.
-              select: { canal: true, enviado: true, enviado_em: true },
+              // `id` serve à F046: `marcar_abordagem_enviada` precisa dele.
+              select: { id: true, canal: true, enviado: true, enviado_em: true },
               orderBy: { gerado_em: "desc" },
               take: 5,
             },
@@ -308,6 +309,8 @@ export function ferramentasDoAgente(userId: string) {
             lead_id: t.leadId,
             lead: t.leadNome,
             faixa: t.faixa,
+            // F046 — `adiar_tarefa` identifica a cobrança por tipo + Lead + marco.
+            marco: t.marco.toISOString(),
           })),
         };
       },

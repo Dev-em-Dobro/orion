@@ -5,14 +5,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
-import { mensagemEscopo, requireLeadOwned } from "@/lib/db/scoped";
-import { podeRegistrarDesfecho } from "@/lib/funil";
-import { mudarStatus } from "@/lib/leads/status";
+import { mensagemEscopo, requireTenant } from "@/lib/db/scoped";
+import { DESFECHOS, registrarDesfechoDoLead } from "@/lib/leads/acoes";
 
 const schema = z.object({
   lead_id: z.string().cuid("lead_id inválido"),
-  desfecho: z.enum(["respondeu", "qualificado", "proposta", "ganho", "perdido"]),
+  desfecho: z.enum(DESFECHOS),
 });
 
 export type DesfechoState =
@@ -33,21 +31,18 @@ export async function registrarDesfecho(
   }
 
   try {
-    const { lead } = await requireLeadOwned(parsed.data.lead_id);
-
-    if (!podeRegistrarDesfecho(lead.status, parsed.data.desfecho)) {
-      return { kind: "ok", status: lead.status };
-    }
-
-    await prisma.lead.update({
-      where: { id: lead.id },
-      data: mudarStatus(parsed.data.desfecho),
-    });
+    const { userId } = await requireTenant();
+    const r = await registrarDesfechoDoLead(
+      userId,
+      parsed.data.lead_id,
+      parsed.data.desfecho,
+    );
+    if (!r.mudou) return { kind: "ok", status: r.status };
 
     revalidatePath("/leads");
     revalidatePath("/");
 
-    return { kind: "ok", status: parsed.data.desfecho };
+    return { kind: "ok", status: r.status };
   } catch (e) {
     const escopo = mensagemEscopo(e);
     if (escopo) return { kind: "erro", mensagem: escopo };

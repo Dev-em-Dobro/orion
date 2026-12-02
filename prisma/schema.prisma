@@ -323,6 +323,10 @@ model User {
 
   sessions      Session[]
   accounts      Account[]
+  // F046 — OAuth do MCP do Orion (plugin `mcp` do Better Auth).
+  oauthApplications oauthApplication[]
+  oauthAccessTokens oauthAccessToken[]
+  oauthConsents     oauthConsent[]
 
   leads          Lead[]
   diagnosticos   Diagnostico[]
@@ -487,6 +491,72 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// F046 / ADR-018 — OAuth do MCP do Orion (plugin `mcp` do Better Auth).
+// Nomes de modelo e de campo são os do plugin (o adapter Prisma procura
+// `prisma.oauthApplication` etc.). Infra de auth, não domínio.
+// ---------------------------------------------------------------------------
+
+/// Cliente MCP registrado (Dynamic Client Registration): Claude, Cursor...
+model oauthApplication {
+  id           String   @id
+  name         String
+  icon         String?
+  metadata     String?
+  clientId     String   @unique
+  clientSecret String?
+  redirectUrls String
+  type         String
+  disabled     Boolean? @default(false)
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime
+  updatedAt    DateTime
+
+  accessTokens oauthAccessToken[]
+  consents     oauthConsent[]
+
+  @@index([userId])
+  @@map("oauth_application")
+}
+
+/// Token emitido pra um cliente MCP agir em nome de UM aluno.
+model oauthAccessToken {
+  id                    String           @id
+  accessToken           String           @unique
+  refreshToken          String?          @unique
+  accessTokenExpiresAt  DateTime
+  refreshTokenExpiresAt DateTime?
+  clientId              String
+  client                oauthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId                String?
+  user                  User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes                String
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@index([clientId])
+  @@index([userId])
+  @@map("oauth_access_token")
+}
+
+/// Registro de que o aluno permitiu o cliente na tela /mcp/autorizar.
+model oauthConsent {
+  id           String           @id
+  clientId     String
+  client       oauthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes       String
+  consentGiven Boolean
+  createdAt    DateTime
+  updatedAt    DateTime
+
+  @@index([clientId])
+  @@index([userId])
+  @@map("oauth_consent")
 }
 
 /// F037 — como o Aluno aparece publicamente (o "Builder"). Sem linha = fora do

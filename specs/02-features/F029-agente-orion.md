@@ -3,6 +3,13 @@
 ## Status
 Implementada — 2026-08-10 · parte do [revamp do fluxo](../10-revamp-do-fluxo.md) (Fase D — **por último**)
 
+> **Emenda de 2026-12-02 — [F046](F046-mcp-do-orion.md).** As mesmas
+> ferramentas passam a ser servidas também pelo MCP do Orion. Duas adições
+> pequenas nos retornos, sem mudar o comportamento do chat: `detalhar_lead`
+> devolve o `id` de cada Abordagem e `tarefas_pendentes` devolve o `marco` de
+> cada cobrança (as ações `marcar_abordagem_enviada` e `adiar_tarefa` da F046
+> precisam deles).
+
 ## Objetivo
 Um chat dentro do Orion onde o aluno **pergunta** em português e o agente
 responde **consultando os dados dele** — não achismo de LLM.

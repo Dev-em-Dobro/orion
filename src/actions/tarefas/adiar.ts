@@ -9,19 +9,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
 import { mensagemEscopo, requireTenant } from "@/lib/db/scoped";
 import { ADIAR_MS } from "@/lib/tarefas/regras";
+import { registrarAdiamento, TIPOS_TAREFA } from "@/lib/tarefas/adiar";
 
 const schema = z.object({
-  tipo: z.enum([
-    "CONFIRMAR_RESPOSTA",
-    "MANDAR_FOLLOWUP",
-    "ENVIAR_ABORDAGEM",
-    "AVANCAR_RESPONDEU",
-    "COBRAR_PROPOSTA",
-    "APROFUNDAR_FILA",
-  ]),
+  tipo: z.enum(TIPOS_TAREFA),
   lead_id: z.string().cuid().nullable(),
   marco: z.coerce.date(),
 });
@@ -51,31 +44,7 @@ async function registrar(
 
   try {
     const { userId } = await requireTenant();
-    const { tipo, lead_id, marco } = parsed.data;
-
-    // `upsert` não serve: no Postgres, NULLs são distintos num índice único,
-    // então a tarefa agregada (lead_id null) nunca casaria.
-    const existente = await prisma.tarefaAdiamento.findFirst({
-      where: { user_id: userId, lead_id, tipo },
-      select: { id: true },
-    });
-
-    const valores = {
-      marco,
-      adiada_ate: dados.adiada_ate ?? null,
-      dispensada_em: dados.dispensada_em ?? null,
-    };
-
-    if (existente) {
-      await prisma.tarefaAdiamento.update({
-        where: { id: existente.id },
-        data: valores,
-      });
-    } else {
-      await prisma.tarefaAdiamento.create({
-        data: { user_id: userId, lead_id, tipo, ...valores },
-      });
-    }
+    await registrarAdiamento(userId, parsed.data, dados);
 
     revalidatePath("/tarefas");
     revalidatePath("/");
