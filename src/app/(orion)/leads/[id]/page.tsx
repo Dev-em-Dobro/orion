@@ -36,6 +36,7 @@ import { DesfechoButtons } from "../desfecho-buttons";
 import { DiagnosticarButton } from "../diagnosticar-button";
 import { sugerirSelecao } from "@/lib/proposta/sugestao";
 import { GerarAbordagemButton } from "../gerar-abordagem-button";
+import { resumoEnvios } from "@/lib/abordagem/envios";
 import { GerarPropostaButton } from "../gerar-proposta-button";
 import { MarcarEnviadaButton } from "../marcar-enviada-button";
 import { ResponderObjecaoPanel } from "../responder-objecao-panel";
@@ -48,6 +49,11 @@ export const dynamic = "force-dynamic";
 const fmtData = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
+const fmtDia = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
   timeZone: "America/Sao_Paulo",
 });
 
@@ -340,6 +346,27 @@ async function CorpoAba({
 
           {aba === "abordagem" && (
             <div className="space-y-4">
+              {/* F045 — gerar de novo cria outra Abordagem com o próprio
+                  "Marcar como enviada"; o aviso evita o "não salvou". */}
+              {(() => {
+                const envios = resumoEnvios(abordagens);
+                if (!envios) return null;
+                return (
+                  <div role="status" className="rounded-xl border border-sky-500/40 bg-sky-500/[0.06] p-4 text-sm">
+                    <p className="font-semibold text-sky-200">
+                      Você já mandou mensagem para este Lead em {fmtDia.format(envios.primeiro)}.
+                    </p>
+                    {envios.total > 1 && (
+                      <p className="mt-0.5 text-xs text-sky-200/80">
+                        {envios.total} envios marcados · último em {fmtDia.format(envios.ultimo)}
+                      </p>
+                    )}
+                    <p className="mt-1.5 text-xs text-zinc-400">
+                      Gerar de novo cria uma mensagem nova. Só marque como enviada se mandar essa nova mensagem — ela conta como follow-up.
+                    </p>
+                  </div>
+                );
+              })()}
               {/* F038 — a ordem dos cards É a recomendação: voz primeiro,
                   texto depois. Texto frio é o que o dono do negócio desliza pra
                   cima sem custo; voz custa atenção, e por isso responde mais. */}
