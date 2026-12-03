@@ -558,6 +558,7 @@ describe("idsOfertaEliteHubla", () => {
     expect(idsOfertaEliteHubla()).toEqual(
       expect.arrayContaining([
         "v1SsMcVXNip7Mn5A2pNH",
+        "KzZcctWwE1XeNKfb2rWe",
         "SFykfBk80jkM1sAVJKxV",
         "1mGgy9MVD11CJdnsLEov",
         "cXqc4mz6YZFE4GKjGFUz",
