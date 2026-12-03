@@ -13,6 +13,8 @@ export const HUBLA_OFFER_IDS_PRO_OFICIAIS = [
 ] as const;
 export const HUBLA_OFFER_IDS_ELITE_OFICIAIS = [
   "v1SsMcVXNip7Mn5A2pNH",
+  // Elite público de /planos da comunidade (R$ 1.497); v1Ss ficou só no upsell do funil.
+  "KzZcctWwE1XeNKfb2rWe",
   "SFykfBk80jkM1sAVJKxV",
   "1mGgy9MVD11CJdnsLEov",
   "cXqc4mz6YZFE4GKjGFUz",
