@@ -72,12 +72,23 @@ export async function mandarProFunil(
       select: { id: true },
     });
 
+    // F024 (emenda 2026-12-04, AC17) — nenhum dos pedidos ficou no board
+    // (descartados, ou ids que não são do aluno). Navegar pro funil aqui
+    // parecia sucesso e não mudava nada: o aluno achava que tinha
+    // restaurado. Sem promoção, nada mudou — não há o que revalidar.
+    if (noBoard.length === 0) {
+      return {
+        kind: "erro",
+        mensagem:
+          "Esses Leads estão descartados — use Restaurar pra trazê-los de volta.",
+      };
+    }
+
     revalidatePath("/leads");
     revalidatePath("/funil");
     revalidatePath("/");
 
-    const destaque = noBoard.map((l) => l.id).join(",");
-    destino = destaque ? `/funil?destaque=${destaque}` : "/funil";
+    destino = `/funil?destaque=${noBoard.map((l) => l.id).join(",")}`;
   } catch (e) {
     const escopo = mensagemEscopo(e);
     if (escopo) return { kind: "erro", mensagem: escopo };

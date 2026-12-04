@@ -21,6 +21,7 @@ describe("mudarStatus", () => {
       status: "contatado",
       status_em: agora,
       motivo_descarte: null,
+      status_anterior: null,
     });
   });
 
@@ -31,7 +32,24 @@ describe("mudarStatus", () => {
       status: "descartado",
       status_em: agora,
       motivo_descarte: "já tem site ótimo",
+      status_anterior: null,
     });
+  });
+
+  // Emenda 2026-12-04 — sem isto, restaurar não sabe pra que estágio voltar.
+  it("descartar guarda de onde o Lead saiu", () => {
+    const dados = mudarStatus("descartado", { anterior: "contatado", agora });
+    expect(dados.status_anterior).toBe("contatado");
+  });
+
+  it("anterior descartado não é guardado", () => {
+    const dados = mudarStatus("descartado", { anterior: "descartado", agora });
+    expect(dados.status_anterior).toBeNull();
+  });
+
+  it("qualquer outro destino limpa o status anterior", () => {
+    const dados = mudarStatus("contatado", { anterior: "respondeu", agora });
+    expect(dados.status_anterior).toBeNull();
   });
 
   it("motivo vazio vira null", () => {
@@ -53,6 +71,18 @@ describe("statusAoRestaurar", () => {
 
   it("sem diagnóstico volta pro começo da esteira", () => {
     expect(statusAoRestaurar(false)).toBe("novo");
+  });
+
+  it("com status anterior volta pro mesmo estágio (AC14)", () => {
+    expect(statusAoRestaurar(false, "contatado")).toBe("contatado");
+    expect(statusAoRestaurar(true, "respondeu")).toBe("respondeu");
+    expect(statusAoRestaurar(false, "novo")).toBe("novo");
+  });
+
+  it("sem status anterior cai na regra antiga (AC15)", () => {
+    expect(statusAoRestaurar(true, null)).toBe("priorizado");
+    expect(statusAoRestaurar(false, null)).toBe("novo");
+    expect(statusAoRestaurar(true, "descartado")).toBe("priorizado");
   });
 });
 

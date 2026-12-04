@@ -28,6 +28,7 @@ function fakeLead(
     status: "contatado",
     status_em: new Date(),
     motivo_descarte: null,
+    status_anterior: null,
     score: 0,
     score_estimado: true,
     created_at: new Date(),

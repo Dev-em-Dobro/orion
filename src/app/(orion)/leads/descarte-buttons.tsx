@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import {
   descartarLead,
+  restaurarEmLote,
   restaurarLead,
   type DescarteState,
+  type RestauroLoteState,
 } from "@/actions/leads/descartar";
 
 const initial: DescarteState = { kind: "idle" };
@@ -80,17 +82,69 @@ export function DescartarButton({
   );
 }
 
-export function RestaurarButton({ leadId }: { leadId: string }) {
+/**
+ * Restaurar um Lead. Emenda 2026-12-04: aparece também no card da visão de
+ * Descartados (`variante="card"`), não só no rodapé do detalhe — lá ele era
+ * difícil de achar e o card oferecia "Mandar pro Funil", que não restaura.
+ */
+export function RestaurarButton({
+  leadId,
+  variante = "ghost",
+}: {
+  leadId: string;
+  variante?: "ghost" | "card";
+}) {
   const [state, action, pending] = useActionState(restaurarLead, initial);
 
   return (
-    <form action={action} className="inline">
+    <form action={action} className={variante === "card" ? "contents" : "inline"}>
       <input type="hidden" name="lead_id" value={leadId} />
-      <button type="submit" disabled={pending} className="btn-ghost">
+      <button
+        type="submit"
+        disabled={pending}
+        className={variante === "card" ? "btn-card" : "btn-ghost"}
+        title="Volta o Lead pro estágio em que ele estava antes do descarte."
+      >
         {pending ? "Restaurando…" : "Restaurar"}
       </button>
       {state.kind === "erro" && (
         <span className="ml-2 text-xs text-red-400">{state.mensagem}</span>
+      )}
+    </form>
+  );
+}
+
+const initialLote: RestauroLoteState = { kind: "idle" };
+
+/**
+ * F024 (emenda 2026-12-04, AC16) — "Restaurar selecionados" da visão de
+ * Descartados. Cada Lead volta pro seu estágio anterior.
+ */
+export function RestaurarSelecionadosButton({
+  leadIds,
+  onRestaurado,
+}: {
+  leadIds: string[];
+  /** Recebe quantos voltaram — a grade anuncia, porque este botão some junto
+   *  com a seleção. */
+  onRestaurado?: (restaurados: number) => void;
+}) {
+  const [state, action, pending] = useActionState(restaurarEmLote, initialLote);
+
+  useEffect(() => {
+    if (state.kind === "ok") onRestaurado?.(state.restaurados);
+    // `onRestaurado` muda a cada render do pai; o que importa é o resultado novo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={action} className="contents">
+      <input type="hidden" name="lead_ids" value={leadIds.join(",")} />
+      <button type="submit" disabled={pending} className="btn-ghost">
+        {pending ? "Restaurando…" : `Restaurar selecionados (${leadIds.length})`}
+      </button>
+      {state.kind === "erro" && (
+        <span className="text-xs text-red-400">{state.mensagem}</span>
       )}
     </form>
   );
