@@ -192,7 +192,21 @@ async function BlocoLista({
           </div>
         )}
 
-        {temAlgumLead && total === 0 && (
+        {/* F024 (emenda 2026-12-04) — restaurar o último descartado esvazia a
+            visão e desmonta a grade junto com o aviso "N restaurado(s)". Sem
+            este estado, o aluno via "Nenhum Lead com esses filtros" e ficava
+            sem saber pra onde os Leads foram. */}
+        {temAlgumLead && total === 0 && filtro.descartados && descartados === 0 && (
+          <div className="mt-3">
+            <EmptyState
+              titulo="Nenhum Lead descartado"
+              descricao="Os que você restaurou voltaram pra lista — e pro funil, no estágio em que estavam."
+              acao={{ href: "/leads", label: "Voltar aos ativos" }}
+            />
+          </div>
+        )}
+
+        {temAlgumLead && total === 0 && !(filtro.descartados && descartados === 0) && (
           <div className="mt-3">
             <EmptyState
               titulo="Nenhum Lead com esses filtros"
