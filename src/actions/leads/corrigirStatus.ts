@@ -52,7 +52,9 @@ export async function corrigirStatus(
 
     await prisma.lead.update({
       where: { id: lead.id },
-      data: mudarStatus(parsed.data.status),
+      // Se a correção for pra `descartado`, guarda de onde saiu (F024,
+      // emenda 2026-12-04) — senão o restaurar não teria pra onde voltar.
+      data: mudarStatus(parsed.data.status, { anterior: lead.status }),
     });
 
     revalidatePath("/leads");

@@ -11,6 +11,7 @@ import {
   requireLeadOwned,
   requireTenant,
 } from "@/lib/db/scoped";
+import type { LeadStatus } from "@prisma/client";
 import { mudarStatus, statusAoRestaurar } from "@/lib/leads/status";
 
 const MOTIVO_MAX = 140;
@@ -35,6 +36,7 @@ export type DescarteState =
 
 function revalidar() {
   revalidatePath("/leads");
+  revalidatePath("/funil");
   revalidatePath("/");
 }
 
@@ -57,9 +59,18 @@ export async function descartarLead(
   try {
     const { lead } = await requireLeadOwned(parsed.data.lead_id);
 
+    if (lead.status === "descartado") {
+      // Descartar de novo apagaria o `status_anterior` guardado no primeiro
+      // descarte — e com ele o caminho de volta.
+      return { kind: "ok", status: "descartado" };
+    }
+
     await prisma.lead.update({
       where: { id: lead.id },
-      data: mudarStatus("descartado", { motivo: parsed.data.motivo }),
+      data: mudarStatus("descartado", {
+        motivo: parsed.data.motivo,
+        anterior: lead.status,
+      }),
     });
 
     revalidar();
@@ -93,6 +104,12 @@ export type DescarteLoteState =
  * F032 (AC6) — descarte dos Leads selecionados na grade. `updateMany` escopado
  * por `user_id`: ids de outro tenant simplesmente não casam, então o retorno
  * pode ser menor que o pedido — é isso que a UI informa.
+ *
+ * F024 (emenda 2026-12-04) — cada Lead guarda em `status_anterior` o estágio
+ * de onde saiu. O Prisma não copia coluna pra coluna num `updateMany`, então
+ * agrupamos por status atual (no máximo um grupo por estágio) e cada grupo
+ * leva o seu. O `status` no WHERE garante que ninguém mudou no meio do
+ * caminho, e já descartados ficam de fora (não sobrescreve o anterior deles).
  */
 export async function descartarEmLote(
   _prev: DescarteLoteState,
@@ -109,10 +126,30 @@ export async function descartarEmLote(
   try {
     const { whereUser } = await requireTenant();
 
-    const { count } = await prisma.lead.updateMany({
-      where: { ...whereUser, id: { in: parsed.data.lead_ids } },
-      data: mudarStatus("descartado"),
+    const atuais = await prisma.lead.findMany({
+      where: {
+        ...whereUser,
+        id: { in: parsed.data.lead_ids },
+        status: { not: "descartado" },
+      },
+      select: { id: true, status: true },
     });
+
+    const porStatus = new Map<LeadStatus, string[]>();
+    for (const l of atuais) {
+      porStatus.set(l.status, [...(porStatus.get(l.status) ?? []), l.id]);
+    }
+
+    const agora = new Date();
+    const resultados = await prisma.$transaction(
+      [...porStatus].map(([status, ids]) =>
+        prisma.lead.updateMany({
+          where: { ...whereUser, id: { in: ids }, status },
+          data: mudarStatus("descartado", { anterior: status, agora }),
+        }),
+      ),
+    );
+    const count = resultados.reduce((total, r) => total + r.count, 0);
 
     revalidar();
     return { kind: "ok", descartados: count };
@@ -143,12 +180,15 @@ export async function restaurarLead(
       return { kind: "ok", status: lead.status };
     }
 
-    // "Tem score confirmado" hoje = tem Diagnóstico. Quando a F025 entrar,
-    // o critério passa a ser `score_estimado = false`.
-    const diagnosticos = await prisma.diagnostico.count({
-      where: { lead_id: lead.id, user_id: userId },
-    });
-    const destino = statusAoRestaurar(diagnosticos > 0);
+    // Emenda 2026-12-04: volta pro estágio de onde saiu. O fallback ("tem
+    // score confirmado" = tem Diagnóstico) só vale pra descartes antigos,
+    // sem `status_anterior`.
+    const diagnosticos = lead.status_anterior
+      ? 0
+      : await prisma.diagnostico.count({
+          where: { lead_id: lead.id, user_id: userId },
+        });
+    const destino = statusAoRestaurar(diagnosticos > 0, lead.status_anterior);
 
     await prisma.lead.update({
       where: { id: lead.id },
@@ -157,6 +197,74 @@ export async function restaurarLead(
 
     revalidar();
     return { kind: "ok", status: destino };
+  } catch (e) {
+    const escopo = mensagemEscopo(e);
+    if (escopo) return { kind: "erro", mensagem: escopo };
+    throw e;
+  }
+}
+
+export type RestauroLoteState =
+  | { kind: "idle" }
+  | { kind: "ok"; restaurados: number }
+  | { kind: "erro"; mensagem: string };
+
+/**
+ * F024 (emenda 2026-12-04, AC16) — restaurar os Leads selecionados na visão
+ * de Descartados. Mesma regra do individual: cada um volta pro seu
+ * `status_anterior`; sem ele, `priorizado` com Diagnóstico ou `novo` sem.
+ * Agrupado por destino, escopado por `user_id` e só alcança `descartado`.
+ */
+export async function restaurarEmLote(
+  _prev: RestauroLoteState,
+  formData: FormData,
+): Promise<RestauroLoteState> {
+  const parsed = schemaLote.safeParse({ lead_ids: formData.get("lead_ids") });
+  if (!parsed.success) {
+    return {
+      kind: "erro",
+      mensagem: parsed.error.issues[0]?.message ?? "Seleção inválida",
+    };
+  }
+
+  try {
+    const { whereUser } = await requireTenant();
+
+    const descartados = await prisma.lead.findMany({
+      where: {
+        ...whereUser,
+        id: { in: parsed.data.lead_ids },
+        status: "descartado",
+      },
+      select: {
+        id: true,
+        status_anterior: true,
+        _count: { select: { diagnosticos: true } },
+      },
+    });
+
+    const porDestino = new Map<LeadStatus, string[]>();
+    for (const l of descartados) {
+      const destino = statusAoRestaurar(
+        l._count.diagnosticos > 0,
+        l.status_anterior,
+      );
+      porDestino.set(destino, [...(porDestino.get(destino) ?? []), l.id]);
+    }
+
+    const agora = new Date();
+    const resultados = await prisma.$transaction(
+      [...porDestino].map(([destino, ids]) =>
+        prisma.lead.updateMany({
+          where: { ...whereUser, id: { in: ids }, status: "descartado" },
+          data: mudarStatus(destino, { agora }),
+        }),
+      ),
+    );
+    const restaurados = resultados.reduce((total, r) => total + r.count, 0);
+
+    revalidar();
+    return { kind: "ok", restaurados };
   } catch (e) {
     const escopo = mensagemEscopo(e);
     if (escopo) return { kind: "erro", mensagem: escopo };

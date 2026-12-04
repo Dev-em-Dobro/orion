@@ -11,6 +11,11 @@ import type { LeadStatus, Prisma } from "@prisma/client";
 export type OpcoesMudancaStatus = {
   /** Só usado quando o destino é `descartado`. */
   motivo?: string | null;
+  /**
+   * Só usado quando o destino é `descartado`: o status de onde o Lead está
+   * saindo, pra restaurar devolver ao mesmo estágio (emenda 2026-12-04).
+   */
+  anterior?: LeadStatus | null;
   /** Injeção de relógio pros testes. */
   agora?: Date;
 };
@@ -18,27 +23,37 @@ export type OpcoesMudancaStatus = {
 /**
  * Campos de update para assumir um status novo.
  *
- * `motivo_descarte` só sobrevive em `descartado`: qualquer outro destino o
- * limpa, então restaurar um Lead não deixa para trás o motivo de um descarte
- * que não vale mais.
+ * `motivo_descarte` e `status_anterior` só sobrevivem em `descartado`:
+ * qualquer outro destino os limpa, então restaurar um Lead não deixa para
+ * trás o rastro de um descarte que não vale mais.
  */
 export function mudarStatus(
   status: LeadStatus,
-  { motivo, agora = new Date() }: OpcoesMudancaStatus = {},
+  { motivo, anterior, agora = new Date() }: OpcoesMudancaStatus = {},
 ): Prisma.LeadUncheckedUpdateInput {
+  const descartando = status === "descartado";
   return {
     status,
     status_em: agora,
-    motivo_descarte:
-      status === "descartado" ? (motivo?.trim() || null) : null,
+    motivo_descarte: descartando ? (motivo?.trim() || null) : null,
+    // `descartado` como anterior não serve pra nada (restaurar voltaria pro
+    // descarte) — vira null e o restaurar cai na regra de fallback.
+    status_anterior:
+      descartando && anterior && anterior !== "descartado" ? anterior : null,
   };
 }
 
 /**
- * Para onde volta um Lead restaurado. Não guardamos o status anterior (seria
- * histórico, fora do escopo da F024): quem já tinha score confirmado volta
- * pronto pra abordagem; quem não tinha volta pro começo da esteira.
+ * Para onde volta um Lead restaurado.
+ *
+ * Emenda 2026-12-04: volta pro estágio de onde saiu (`status_anterior`). Sem
+ * ele (descartado antes da emenda), quem já tinha score confirmado volta
+ * pronto pra abordagem e quem não tinha volta pro começo da esteira.
  */
-export function statusAoRestaurar(temScoreConfirmado: boolean): LeadStatus {
+export function statusAoRestaurar(
+  temScoreConfirmado: boolean,
+  anterior?: LeadStatus | null,
+): LeadStatus {
+  if (anterior && anterior !== "descartado") return anterior;
   return temScoreConfirmado ? "priorizado" : "novo";
 }

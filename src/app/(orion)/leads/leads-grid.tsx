@@ -12,6 +12,8 @@ import {
 import { exportarLeadsCsv } from "@/actions/leads/exportarCsv";
 import { PLANOS_NA_UI } from "@/lib/planos/exibicao";
 import { IconeCadeado } from "@/components/icones";
+import { ROTULO_ESTAGIO, STATUS_DO_BOARD } from "@/lib/funil";
+import { RestaurarSelecionadosButton } from "./descarte-buttons";
 import { LeadCard, type LeadCardProps } from "./lead-card";
 import { MandarProFunilButton } from "./mandar-pro-funil-button";
 
@@ -22,6 +24,7 @@ export function LeadsGrid({
   comSelecao = true,
   podeExportar = false,
   destaque = false,
+  visaoDescartados = false,
 }: {
   leads: LeadCardProps[];
   /** F025 — a Fila do dia mostra os mesmos cards sem ação em massa. */
@@ -31,11 +34,15 @@ export function LeadsGrid({
   podeExportar?: boolean;
   /** Preenche **todos** os cards no verde da marca — usado pela Fila do dia. */
   destaque?: boolean;
+  /** F024 (emenda 2026-12-04) — visão de Descartados: a seleção restaura em
+   *  vez de mandar pro funil ou descartar de novo. */
+  visaoDescartados?: boolean;
 }) {
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [state, action, pending] = useActionState(descartarEmLote, initial);
   const [erroCsv, setErroCsv] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
+  const [avisoRestauro, setAvisoRestauro] = useState<string | null>(null);
 
   // O CSV é montado no servidor (F035 AC9): aqui só disparamos o download.
   async function exportar(ids: string[]) {
@@ -59,6 +66,15 @@ export function LeadsGrid({
     () => leads.filter((l) => selecionados.has(l.id)),
     [leads, selecionados],
   );
+
+  // F024 (AC18) — quem já anda no funil sai do kanban ao descartar. Avisar
+  // antes do confirmar é o que teria evitado o incidente de 2026-12-04.
+  const noFunil = idsSelecionados.filter((l) =>
+    STATUS_DO_BOARD.includes(l.status),
+  );
+  const estagiosNoFunil = [
+    ...new Set(noFunil.map((l) => ROTULO_ESTAGIO[l.status])),
+  ].join(", ");
 
   const todosMarcados =
     leads.length > 0 && idsSelecionados.length === leads.length;
@@ -104,11 +120,21 @@ export function LeadsGrid({
             {/* Ação positiva primeiro: a seleção em massa só sabia descartar e
                 exportar, então escolher 10 Leads bons obrigava a abrir um por
                 um pra mandar cada um pro funil. */}
-            <MandarProFunilButton
-              leadIds={idsSelecionados.map((l) => l.id)}
-              rotulo={`Mandar pro Funil (${idsSelecionados.length})`}
-              variante="ghost"
-            />
+            {visaoDescartados ? (
+              <RestaurarSelecionadosButton
+                leadIds={idsSelecionados.map((l) => l.id)}
+                onRestaurado={(n) => {
+                  setSelecionados(new Set());
+                  setAvisoRestauro(`${n} Lead(s) restaurado(s).`);
+                }}
+              />
+            ) : (
+              <MandarProFunilButton
+                leadIds={idsSelecionados.map((l) => l.id)}
+                rotulo={`Mandar pro Funil (${idsSelecionados.length})`}
+                variante="ghost"
+              />
+            )}
             {podeExportar ? (
               <button
                 type="button"
@@ -140,7 +166,7 @@ export function LeadsGrid({
                 inestilizável, some no fundo escuro e bloqueia a aba inteira. O
                 descarte individual (`descarte-buttons.tsx`) já resolvia assim
                 — aqui era o único lugar que ainda chamava o nativo. */}
-            {!confirmando ? (
+            {visaoDescartados ? null : !confirmando ? (
               <button
                 type="button"
                 onClick={() => setConfirmando(true)}
@@ -165,6 +191,12 @@ export function LeadsGrid({
                 <span className="text-xs text-muted">
                   Descartar {idsSelecionados.length}? Dá pra restaurar depois.
                 </span>
+                {noFunil.length > 0 && (
+                  <span className="w-full text-xs text-amber-300">
+                    {noFunil.length} deles já estão no funil ({estagiosNoFunil})
+                    e vão sair do kanban. Restaurar devolve ao mesmo estágio.
+                  </span>
+                )}
                 <button type="submit" disabled={pending} className="btn-ghost">
                   {pending ? "Descartando…" : "Confirmar"}
                 </button>
@@ -190,6 +222,9 @@ export function LeadsGrid({
           <p className="mb-3 text-xs text-red-400">{state.mensagem}</p>
         )}
         {erroCsv && <p className="mb-3 text-xs text-red-400">{erroCsv}</p>}
+        {avisoRestauro && (
+          <p className="mb-3 text-xs text-muted">{avisoRestauro}</p>
+        )}
         {state.kind === "ok" && (
           <p className="mb-3 text-xs text-muted">
             {state.descartados} Lead(s) descartado(s).
