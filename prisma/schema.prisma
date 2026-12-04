@@ -90,6 +90,9 @@ model Lead {
   status_em      DateTime   @default(now())
   // F024 — por que o aluno descartou (≤ 140 chars, validado no Zod).
   motivo_descarte String?
+  // F024 (emenda 2026-12-04) — de onde o Lead saiu ao ser descartado; restaurar
+  // volta pra ele. Qualquer outra transição limpa (via `mudarStatus`).
+  status_anterior LeadStatus?
   score          Int        @default(0)
   // F025 — `true` enquanto o score vem da Triagem (sem Diagnóstico); `false`
   // quando é confirmado por Diagnóstico real.

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import type { LeadStatus } from "@prisma/client";
 import { ROTULO_ESTAGIO } from "@/lib/funil";
+import { RestaurarButton } from "./descarte-buttons";
 import { MandarProFunilButton } from "./mandar-pro-funil-button";
 import { faixaDeScore, scoreBadge, STATUS_BADGE } from "./ui";
 
@@ -220,15 +221,22 @@ export function LeadCard({
         <p className="text-xs text-zinc-500">Descartado: {lead.motivoDescarte}</p>
       )}
 
-      {/* Um botão só. Descartar e Restaurar individuais continuam no detalhe do
-          Lead; descartar em lote segue na seleção da própria lista (F024).
+      {/* Um botão só. Descartar individual continua no detalhe do Lead;
+          descartar e restaurar em lote seguem na seleção da lista (F024).
 
           "Abordar no CRM" abria o **detalhe do Lead** — o rótulo prometia o
           CRM (que é o funil) e entregava outra tela. Agora leva pro funil de
           verdade, com o card destacado. O detalhe continua a um clique: é o
           nome do Lead, no topo. */}
       <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <MandarProFunilButton leadId={lead.id} />
+        {/* F024 (emenda 2026-12-04) — descartado não vai pro funil: a action
+            ignorava e mesmo assim navegava, e o aluno achava que tinha
+            restaurado. Aqui o botão é o Restaurar de verdade. */}
+        {lead.status === "descartado" ? (
+          <RestaurarButton leadId={lead.id} variante="card" />
+        ) : (
+          <MandarProFunilButton leadId={lead.id} />
+        )}
       </footer>
     </article>
   );

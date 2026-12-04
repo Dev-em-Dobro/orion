@@ -74,6 +74,7 @@ model Lead {
   // ...
   status_em       DateTime @default(now())  // F024/F031 — quando o status atual foi assumido
   motivo_descarte String?                   // F024 — opcional, ≤ 140 chars
+  status_anterior LeadStatus?               // F024 (emenda 2026-12-04) — de onde saiu ao descartar
 }
 ```
 Migração: `status_em` faz backfill com `updated_at` (melhor aproximação
@@ -113,20 +114,73 @@ coisa geravam dúvida e layout torto no rodapé. A partir desta emenda, o
 - [ ] **AC13** — Mover card no `/funil` continua corrigindo o status
       (regressão inclusa), com Diagnósticos/Dores/Abordagens intactos.
 
+## Emenda 2026-12-04 — restaurar devolve o Lead ao estágio em que ele estava
+
+**Incidente.** Um aluno selecionou Leads na aba Leads e usou "Descartar
+selecionados" — a seleção incluía Leads que já andavam no funil (Contatado,
+Respondeu). O descarte gravava `status = descartado` por cima e **não guardava
+de onde o Lead saiu**; restaurar mandava todos para `priorizado`/`novo`, e
+`novo` nem aparece no kanban. O funil dele sumiu e restaurar não trazia de
+volta. A recuperação foi manual, lendo um branch do Neon no ponto anterior ao
+descarte.
+
+Pior: na visão de **Descartados** os cards ainda mostravam **"Mandar pro
+Funil"**. A action só promove `novo` (ignora descartado em silêncio) e mesmo
+assim redirecionava para `/funil` — a tela carregava "como se tivesse
+restaurado" e o Lead continuava descartado. O único Restaurar de verdade
+estava escondido no rodapé do detalhe, um por um, contrariando a seção "Na
+visão de descartados" desta spec.
+
+### O que muda
+1. **`Lead.status_anterior`** (`LeadStatus?`, nullable). Descartar grava ali o
+   status de onde o Lead saiu; qualquer outra transição o limpa (o
+   `mudarStatus` cuida, igual ao `motivo_descarte`). Não é histórico — é só o
+   suficiente pra desfazer o descarte. Leads descartados antes da emenda ficam
+   com `null` e restauram pela regra antiga.
+2. **Restaurar** devolve a `status_anterior` quando existe; senão,
+   `priorizado` se tem Diagnóstico, `novo` se não tem (regra antiga, agora
+   fallback). Isso substitui o AC3.
+3. **Visão de Descartados**: cada card troca "Mandar pro Funil" por
+   **Restaurar**, e a seleção em massa oferece **Restaurar selecionados**
+   (sem "Mandar pro Funil" nem "Descartar selecionados", que ali não fazem
+   sentido). Exportar CSV continua.
+4. **"Mandar pro Funil" não finge mais.** Se nenhum dos Leads pedidos fica no
+   board (todos descartados, por exemplo), a action devolve erro explicando
+   em vez de redirecionar pra um funil onde eles não estão.
+5. **Descartar em lote avisa** quando a seleção inclui Leads que já estão no
+   funil: "N deles já estão no funil e vão sair do kanban — restaurar devolve
+   ao mesmo estágio."
+6. Descartar quem já está descartado não sobrescreve `status_anterior`
+   (o lote ignora os já descartados).
+
+### Critérios da emenda
+- [ ] **AC14** — Descartar (individual ou em lote) um Lead em `contatado` e
+      restaurá-lo devolve `contatado`; o card reaparece na mesma coluna do
+      funil. Diagnósticos/Dores/Abordagens intactos.
+- [ ] **AC15** — Lead descartado sem `status_anterior` (anterior à emenda)
+      restaura pela regra antiga (`priorizado` com Diagnóstico, `novo` sem).
+- [ ] **AC16** — Na visão de Descartados, card e seleção em massa mostram
+      Restaurar; "Mandar pro Funil" e "Descartar selecionados" não aparecem.
+      Restaurar em lote é escopado por `user_id` (F015) e limitado a 200.
+- [ ] **AC17** — "Mandar pro Funil" com Leads que não ficam no board devolve
+      erro visível e não navega.
+- [ ] **AC18** — O descarte em lote mostra, antes de confirmar, quantos dos
+      selecionados já estão no funil.
+
 ## Fluxo
 
 ### `descartarLead({ lead_id, motivo? })`
 1. Zod (`lead_id` cuid, `motivo` ≤ 140). Escopo por `user_id`
    (`requireLeadOwned`).
-2. Guarda `status_anterior` no campo `motivo_descarte`? **Não** — grava
-   `status_em = now()` e `status = descartado`; o status anterior fica no
-   histórico implícito (ver "Fora do escopo").
+2. Grava `status = descartado`, `status_em = now()` e
+   `status_anterior = <status atual>` (emenda 2026-12-04).
 3. `revalidatePath('/leads')`.
 
 ### `restaurarLead({ lead_id })`
 1. Zod + escopo.
-2. `status = score_estimado === false ? 'priorizado' : 'novo'`,
-   `motivo_descarte = null`, `status_em = now()`.
+2. `status = status_anterior ?? (tem Diagnóstico ? 'priorizado' : 'novo')`,
+   `motivo_descarte = null`, `status_anterior = null`, `status_em = now()`.
+   `restaurarEmLote({ lead_ids })` faz o mesmo para até 200 Leads.
 3. `revalidatePath('/leads')`.
 
 ### `corrigirStatus({ lead_id, status })`
@@ -190,8 +244,9 @@ número **continua** — é a única ação da feature sem volta.
       (F025) e da Central de Tarefas (F031), sem apagar nada do banco.
 - [ ] **AC2** — Lead `descartado` **não** aparece nas contagens nem nas taxas de
       conversão do dashboard (F010).
-- [ ] **AC3** — Restaurar devolve o Lead à lista: `priorizado` se ele já tinha
-      score confirmado, `novo` caso contrário.
+- [ ] **AC3** — ~~Restaurar devolve o Lead à lista: `priorizado` se ele já tinha
+      score confirmado, `novo` caso contrário.~~ Substituído pelo AC14/AC15
+      (emenda 2026-12-04).
 - [ ] **AC4** — Corrigir status (via funil / action) aceita regressão
       (ex.: `contatado` → `priorizado`) e mantém Diagnósticos, Dores e
       Abordagens intactos.

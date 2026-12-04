@@ -205,7 +205,11 @@ async function BlocoLista({
         {cards.length > 0 && (
           <>
             <div className="mt-3">
-              <LeadsGrid leads={cards} podeExportar={podeExportar} />
+              <LeadsGrid
+                leads={cards}
+                podeExportar={podeExportar}
+                visaoDescartados={filtro.descartados}
+              />
             </div>
             <PaginacaoLeads
               page={page}
