@@ -111,8 +111,9 @@ function classificarGrant(opts: {
     return { chaveEntitlement: opts.productId, cortesiaPro: true, cortesiaProAnual: true };
   }
 
+  // F046 — PRO do Club também ganha a cortesia Pro de 90 dias.
   if (ofertaPro) {
-    return { chaveEntitlement: ofertaPro, cortesiaPro: false };
+    return { chaveEntitlement: ofertaPro, cortesiaPro: true };
   }
   if (ofertaElite) {
     return { chaveEntitlement: opts.productId, cortesiaPro: true };
@@ -125,7 +126,7 @@ function classificarGrant(opts: {
     };
   }
   if (clubProProducts.has(opts.productId)) {
-    return { chaveEntitlement: opts.productId, cortesiaPro: false };
+    return { chaveEntitlement: opts.productId, cortesiaPro: true };
   }
   if (eliteProducts.has(opts.productId)) {
     return { chaveEntitlement: opts.productId, cortesiaPro: true };

@@ -1,7 +1,8 @@
 // F019 — IDs Hubla que concedem acesso Orion.
 // Elite (produto Club sem oferta PRO, ou oferta Elite) abre a porta e,
 // no trial-pro-*, ganha cortesia Pro.
-// Oferta PRO (`HUBLA_OFFER_ID_PRO`) abre a porta no plano Free.
+// Oferta PRO (`HUBLA_OFFER_ID_PRO`) abre a porta no plano Free e, desde a
+// F046 (2026-12-08), também ganha a cortesia Pro de 90 dias.
 // `HUBLA_PRODUCT_ID_PRO` no Orion é o plano Pro da F035 — não entra aqui.
 
 /** Slugs oficiais = `offers[].id` no webhook (pay.hub.la/…). */
@@ -61,7 +62,7 @@ export function idsProdutoAcessoHubla(): string[] {
   ]);
 }
 
-/** Ofertas PRO no produto Club — acesso Free, sem cortesia. */
+/** Ofertas PRO no produto Club — acesso Free + cortesia Pro 90 dias (F046). */
 export function idsOfertaProHubla(): string[] {
   return collectIds([...HUBLA_OFFER_IDS_PRO_OFICIAIS, process.env.HUBLA_OFFER_ID_PRO]);
 }
@@ -92,6 +93,8 @@ export function idsProdutoClubProAcessoHubla(): string[] {
 /**
  * Chaves gravadas em HublaEntitlement que contam como Elite (cortesia).
  * Offer PRO fica de fora de propósito: PRO e Elite compartilham product.id.
+ * F046: o PRO ganha cortesia só no webhook; esta lista segue Elite-only para
+ * a verificação F019.1 não dar o bônus retroativo a PRO antigos.
  */
 export function idsProdutoEliteAcessoHubla(): string[] {
   return collectIds([
