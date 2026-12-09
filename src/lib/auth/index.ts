@@ -3,7 +3,7 @@
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { magicLink } from "better-auth/plugins";
+import { admin, magicLink } from "better-auth/plugins";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/db";
 import { sendMagicLinkEmail } from "@/lib/email";
@@ -13,6 +13,33 @@ import { emailEhAdminPermitido } from "@/lib/admin/env";
 import { loadAuthEnv } from "./env";
 
 const env = loadAuthEnv();
+
+/** F051 — duração da sessão em modo suporte (segundos). */
+export const DURACAO_PERSONIFICACAO_S = 30 * 60;
+
+/**
+ * F051 / ADR-018 — rotas HTTP do plugin `admin`, todas desligadas. Entrar e
+ * sair do modo suporte passam por Server Action com `requireAdmin()`, que
+ * chama `auth.api.*` no servidor (o `disabledPaths` só vale pro roteador).
+ * Ban, set-role, create-user etc. não têm uso na Orion e não ficam expostos.
+ */
+const ROTAS_ADMIN_DESLIGADAS = [
+  "/admin/set-role",
+  "/admin/get-user",
+  "/admin/create-user",
+  "/admin/update-user",
+  "/admin/list-users",
+  "/admin/list-user-sessions",
+  "/admin/unban-user",
+  "/admin/ban-user",
+  "/admin/impersonate-user",
+  "/admin/stop-impersonating",
+  "/admin/revoke-user-session",
+  "/admin/revoke-user-sessions",
+  "/admin/remove-user",
+  "/admin/set-user-password",
+  "/admin/has-permission",
+];
 
 export const auth = betterAuth({
   appName: NOME_PRODUTO,
@@ -25,6 +52,7 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  disabledPaths: ROTAS_ADMIN_DESLIGADAS,
   rateLimit: {
     enabled: true,
     window: 60,
@@ -83,6 +111,15 @@ export const auth = betterAuth({
         await sendMagicLinkEmail({ to: email, url });
       },
     }),
+    // F051 / ADR-018 — personificação de suporte (somente leitura).
+    admin({
+      adminRoles: ["admin"],
+      defaultRole: "user",
+      impersonationSessionDuration: DURACAO_PERSONIFICACAO_S,
+      allowImpersonatingAdmins: false,
+    }),
+    // Por último: é quem grava os cookies das chamadas `auth.api.*` feitas em
+    // Server Action (inclusive a troca de sessão do modo suporte).
     nextCookies(),
   ],
 });

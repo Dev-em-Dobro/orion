@@ -4,7 +4,7 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth/require-user";
 import type { AuthUser } from "@/lib/auth";
-import { AuthError } from "@/lib/auth/errors";
+import { AuthError, ImpersonacaoSomenteLeituraError } from "@/lib/auth/errors";
 import { ChaveAusenteError, ChaveOperacaoError } from "@/lib/chaves/erros";
 import { ChaveOrionIndisponivelError } from "@/lib/chaves/orion";
 import { LlmError } from "@/lib/llm/erros";
@@ -41,6 +41,8 @@ export async function requireTenant(): Promise<TenantContext> {
 export function mensagemEscopo(e: unknown): string | null {
   if (
     e instanceof AuthError ||
+    // F051 — modo suporte: a mensagem diz o que fazer (voltar pra conta).
+    e instanceof ImpersonacaoSomenteLeituraError ||
     e instanceof TenantNotFoundError ||
     e instanceof ChaveAusenteError ||
     e instanceof ChaveOrionIndisponivelError ||

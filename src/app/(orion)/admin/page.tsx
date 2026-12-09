@@ -17,6 +17,7 @@ import {
   revokeAcessoAction,
   revokeTrialAction,
 } from "@/actions/admin/grant";
+import { verComoAlunoAction } from "@/actions/admin/personificar";
 
 export const metadata: Metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
@@ -237,6 +238,16 @@ export default async function AdminPage({ searchParams }: Props) {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {/* F051 — modo suporte, somente leitura. Admin não pode ser
+                      alvo (o plugin também recusa). */}
+                  {a.userId && !a.ehAdmin ? (
+                    <form action={verComoAlunoAction}>
+                      <input type="hidden" name="userId" value={a.userId} />
+                      <button type="submit" className="btn-outline text-xs">
+                        Ver como aluno
+                      </button>
+                    </form>
+                  ) : null}
                   {a.acessoAtivo ? (
                     <form action={revokeAcessoAction}>
                       <input type="hidden" name="email" value={a.email} />
