@@ -118,7 +118,8 @@ sobreviver a recarregar a página e a abrir em aba nova. Ver `lib/leads/origem.t
 - [ ] **AC6** — Falha na action devolve o card à coluna de origem e mostra erro
       (nada de card "preso" no lugar errado).
 - [ ] **AC7** — Coluna com mais de 50 Leads mostra os 50 primeiros (por score
-      desc) + link "ver todos" pra `/leads` filtrado.
+      desc) + link "ver todos" pra `/leads` filtrado pela coluna
+      (`?estagio=<coluna>`). O teto de 50 é **por coluna** — ver AC18/AC19.
 - [ ] **AC8** — Isolamento (F015): o board só carrega Leads do usuário logado.
 - [ ] **AC9** — A página respeita o teto de queries da F028 (≤ 4 por request):
       uma query com `groupBy` pros contadores e uma pros cards.
@@ -175,6 +176,36 @@ saindo do ancestral `draggable`.
 - [ ] **AC17** — Clicar em **qualquer ponto** do card abre o Lead — não só no
       nome. O botão do WhatsApp e o select "Mover para" continuam clicáveis e
       **não** abrem o Lead.
+
+## Coluna magra, "ver todos" sem filtro e scroll lateral (corrigido em 2026-12-09)
+
+Relato de aluno: *"quando aperto em 'ver todos (60)' abre os Leads e não
+consigo ver todos os abordados; e tenho que rolar até o final pra ver os
+ganhos e perdidos"*. Eram três defeitos:
+
+1. **"ver todos" ignorava o AC7.** O link apontava pra `/leads` cru, sem
+   recorte — caía na lista inteira. Agora usa `hrefDoEstagio(coluna.id)`, o
+   mesmo helper do Dashboard (`/leads?estagio=abordados`).
+2. **O teto de 50 era global, não por coluna.** A query pegava `50 × 7` Leads
+   por score desc **somando todas as colunas** e só depois repartia. Com
+   muitos Leads de score alto em Prontos, ela comia a cota e Abordados
+   aparecia com 3 cards e "ver todos (60)". Agora o corte é por coluna no
+   banco (`ROW_NUMBER() OVER (PARTITION BY coluna)`), numa query só — mesma
+   contagem de queries, sem violar o teto da F028.
+3. **A barra horizontal ficava no fim de colunas de 50 cards**, longe da
+   tela, e chegar em Ganhos/Perdidos exigia arrastar tudo. Agora:
+   - cada coluna tem **altura limitada à viewport** e rola por dentro, então a
+     barra horizontal fica sempre visível;
+   - acima do board há uma **barra de atalhos** (um chip por coluna, com o
+     contador) que rola o board até a coluna clicada.
+
+- [ ] **AC18** — "ver todos (N)" abre `/leads` filtrado pela coluna e lista os
+      N Leads dela.
+- [ ] **AC19** — Toda coluna com ≥ 50 Leads mostra 50 cards, independente do
+      score das outras colunas.
+- [ ] **AC20** — Os chips acima do board levam a qualquer coluna (incluindo
+      Ganhos e Perdidos) com um clique, e a barra de rolagem horizontal fica
+      visível sem rolar a página até o fim.
 
 ## Decisões de implementação
 - `src/app/(orion)/funil/page.tsx` (server) + `board.tsx` (client, só o

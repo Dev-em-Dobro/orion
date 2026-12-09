@@ -6,11 +6,13 @@
 // `status_em` e alimenta as cobranças da F031.
 
 import type { Metadata } from "next";
+import { Prisma, type LeadStatus } from "@prisma/client";
 import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { requireTenant } from "@/lib/db/scoped";
 import { redirectSeRecursoBloqueado } from "@/lib/planos";
 import { COLUNAS_FUNIL, colunaDoStatus, STATUS_DO_BOARD } from "@/lib/funil";
+import { hrefDoEstagio } from "@/lib/leads/filtros";
 import { linkWhatsapp } from "@/lib/abordagem/whatsappLink";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonPulse } from "@/components/page-skeleton";
@@ -23,37 +25,66 @@ export const dynamic = "force-dynamic";
 /** Teto de cards exibidos por coluna (F034 AC7). */
 const POR_COLUNA = 50;
 
+type LinhaCard = {
+  id: string;
+  nome: string;
+  categoria: string;
+  score: number;
+  score_estimado: boolean;
+  status: LeadStatus;
+  telefone: string | null;
+  abordagem: string | null;
+};
+
 async function Conteudo({ destaque }: { destaque: string[] }) {
-  const { whereUser } = await requireTenant();
+  const { userId, whereUser } = await requireTenant();
 
   // Duas queries: os contadores (exatos, por groupBy) e os cards (limitados).
   // Assim o número no topo da coluna nunca mente, mesmo quando a lista está
   // truncada.
+  //
+  // Os cards saem de SQL cru porque o teto de 50 é **por coluna** (AC19). Antes
+  // era um `findMany` com `take: 50 × 7` global por score: Prontos, cheia de
+  // score alto, comia a cota e Abordados aparecia com 3 cards e "ver todos
+  // (60)". `ROW_NUMBER() OVER (PARTITION BY coluna)` corta no banco, e o
+  // LATERAL traz a última Abordagem na mesma ida — uma query, não 7.
+  const colunaSql = Prisma.sql`CASE ${Prisma.join(
+    COLUNAS_FUNIL.map(
+      (c) =>
+        Prisma.sql`WHEN l.status::text IN (${Prisma.join(c.status)}) THEN ${c.id}`,
+    ),
+    " ",
+  )} END`;
+
   const [contagens, leads] = await Promise.all([
     prisma.lead.groupBy({
       by: ["status"],
       where: { ...whereUser, status: { in: STATUS_DO_BOARD } },
       _count: { _all: true },
     }),
-    prisma.lead.findMany({
-      where: { ...whereUser, status: { in: STATUS_DO_BOARD } },
-      orderBy: [{ score: "desc" }, { status_em: "asc" }],
-      take: POR_COLUNA * COLUNAS_FUNIL.length,
-      select: {
-        id: true,
-        nome: true,
-        categoria: true,
-        score: true,
-        score_estimado: true,
-        status: true,
-        telefone: true,
-        abordagens: {
-          select: { conteudo: true },
-          orderBy: { gerado_em: "desc" },
-          take: 1,
-        },
-      },
-    }),
+    prisma.$queryRaw<LinhaCard[]>`
+      SELECT r.id, r.nome, r.categoria, r.score, r.score_estimado,
+             r.status::text AS status, r.telefone, ult.conteudo AS abordagem
+      FROM (
+        SELECT l.id, l.nome, l.categoria, l.score, l.score_estimado, l.status,
+               l.telefone, l.status_em,
+               ROW_NUMBER() OVER (
+                 PARTITION BY ${colunaSql}
+                 ORDER BY l.score DESC, l.status_em ASC
+               ) AS rn
+        FROM "Lead" l
+        WHERE l.user_id = ${userId}
+          AND l.status::text IN (${Prisma.join(STATUS_DO_BOARD)})
+      ) r
+      LEFT JOIN LATERAL (
+        SELECT o.conteudo FROM "Outreach" o
+        WHERE o.lead_id = r.id
+        ORDER BY o.gerado_em DESC
+        LIMIT 1
+      ) ult ON TRUE
+      WHERE r.rn <= ${POR_COLUNA}
+      ORDER BY r.score DESC, r.status_em ASC
+    `,
   ]);
 
   const totalPorColuna = new Map<string, number>();
@@ -83,11 +114,8 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
   for (const lead of leads) {
     const coluna = colunaDoStatus(lead.status);
     if (!coluna) continue;
-    const jaTem = porColuna.get(coluna.id) ?? 0;
-    if (jaTem >= POR_COLUNA) continue;
-    porColuna.set(coluna.id, jaTem + 1);
+    porColuna.set(coluna.id, (porColuna.get(coluna.id) ?? 0) + 1);
 
-    const ultimo = lead.abordagens[0];
     cards.push({
       id: lead.id,
       nome: lead.nome,
@@ -96,7 +124,9 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
       score: lead.score,
       status: lead.status,
       coluna: coluna.id,
-      waLink: ultimo ? linkWhatsapp(lead.telefone, ultimo.conteudo) : null,
+      waLink: lead.abordagem
+        ? linkWhatsapp(lead.telefone, lead.abordagem)
+        : null,
     });
   }
 
@@ -106,7 +136,8 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
       id: c.id,
       total: totalColuna,
       truncada: totalColuna > (porColuna.get(c.id) ?? 0),
-      href: "/leads",
+      // AC18 — a lista recortada pela coluna, não `/leads` cru.
+      href: hrefDoEstagio(c.id),
     };
   });
 
