@@ -8,7 +8,7 @@
 // teclado, o seletor "mover para" não é fallback opcional — é parte da
 // entrega, e é por ele que teclado e mobile operam.
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { LeadStatus } from "@prisma/client";
 import { corrigirStatus } from "@/actions/leads/corrigirStatus";
@@ -54,6 +54,17 @@ export function Board({
   const [sobre, setSobre] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  // AC20 — atalhos: 7 colunas de 256px não cabem na tela, e Ganhos/Perdidos
+  // ficavam a um arrasto de barra de distância.
+  const colunaRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  function irPara(colunaId: string) {
+    colunaRefs.current[colunaId]?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "start",
+    });
+  }
 
   function mover(leadId: string, destino: string, origem: string) {
     if (destino === origem) return;
@@ -86,7 +97,35 @@ export function Board({
     <div>
       {erro && <p className="mb-3 text-xs text-red-400">{erro}</p>}
 
-      <div className="flex gap-3 overflow-x-auto pb-4">
+      {/* AC20 — um chip por coluna, com contador: chegar em Ganhos ou Perdidos
+          é um clique, não uma rolagem lateral inteira. */}
+      <nav
+        aria-label="Ir para coluna"
+        className="mb-3 flex flex-wrap items-center gap-1.5"
+      >
+        {COLUNAS_FUNIL.map((def) => {
+          const meta = colunas.find((c) => c.id === def.id);
+          return (
+            <button
+              key={def.id}
+              type="button"
+              onClick={() => irPara(def.id)}
+              className="flex items-center gap-1.5 rounded-full border border-border bg-zinc-900/50 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-primary hover:text-zinc-100"
+            >
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{ backgroundColor: def.cor }}
+                aria-hidden
+              />
+              {def.titulo}
+              <span className="font-mono text-muted">{meta?.total ?? 0}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* `items-start`: coluna curta não estica até a altura da mais longa. */}
+      <div className="flex items-start gap-3 overflow-x-auto pb-4">
         {COLUNAS_FUNIL.map((def) => {
           const meta = colunas.find((c) => c.id === def.id);
           // Destacado vai pro topo: quem acabou de mandar 10 Leads pra cá
@@ -102,6 +141,9 @@ export function Board({
           return (
             <section
               key={def.id}
+              ref={(el) => {
+                colunaRefs.current[def.id] = el;
+              }}
               onDragOver={(e) => {
                 e.preventDefault();
                 setSobre(def.id);
@@ -126,7 +168,10 @@ export function Board({
                   .split("|");
                 if (leadId && origem) mover(leadId, def.id, origem);
               }}
-              className={`w-64 shrink-0 rounded-xl border p-3 transition-colors ${
+              // Altura presa à viewport e rolagem por dentro (AC20): com 50
+              // cards a coluna passava de 6.000px e a barra horizontal do
+              // board ficava lá no fim, fora da tela.
+              className={`flex max-h-[calc(100vh-14rem)] w-64 shrink-0 scroll-ml-3 flex-col rounded-xl border p-3 transition-colors ${
                 sobre === def.id
                   ? "border-primary bg-primary/5"
                   : "coluna-funil border-border bg-zinc-900/30"
@@ -146,7 +191,7 @@ export function Board({
                 </span>
               </header>
 
-              <ul className="mt-3 space-y-2">
+              <ul className="-mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
                 {daColuna.map((card) => (
                   <li
                     key={card.id}
