@@ -6,3 +6,17 @@ export class AuthError extends Error {
     this.name = "AuthError";
   }
 }
+
+/**
+ * F051 / ADR-018 — escrita tentada numa sessão de modo suporte.
+ *
+ * **Não** estende `AuthError` de propósito: o layout `(orion)` trata
+ * `AuthError` mandando pra `/api/auth/sessao-invalida`, o que deslogaria o
+ * admin no meio da personificação.
+ */
+export class ImpersonacaoSomenteLeituraError extends Error {
+  constructor() {
+    super("Modo suporte: somente leitura. Volte pra sua conta pra agir.");
+    this.name = "ImpersonacaoSomenteLeituraError";
+  }
+}

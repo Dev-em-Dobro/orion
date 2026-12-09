@@ -319,6 +319,12 @@ model User {
   // F043 — painel /admin (BOOTSTRAP_ADMIN_EMAIL / ADMIN_EMAILS).
   role          String    @default("user")
 
+  // F051 / ADR-018 — exigidos pelo plugin `admin` do Better Auth. Sem uso na
+  // Orion: os endpoints de ban ficam desligados (`disabledPaths`).
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
+
   // F019.1 — cache de compra Hubla verificada (Builders Club).
   purchaseEmail       String?
   purchaseVerifiedAt  DateTime?
@@ -453,6 +459,9 @@ model Session {
   ipAddress String?
   userAgent String?
   userId    String
+  // F051 / ADR-018 — id do admin que abriu esta sessão em modo suporte.
+  // Preenchido = sessão personificada (somente leitura) e registro de auditoria.
+  impersonatedBy String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([token])

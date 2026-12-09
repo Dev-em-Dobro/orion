@@ -23,6 +23,8 @@ export type AlunoAdminRow = {
   userId: string | null;
   name: string | null;
   temConta: boolean;
+  /** F051 — admin não pode ser personificado (sem botão "Ver como aluno"). */
+  ehAdmin: boolean;
   ativadoEm: Date | null;
   ultimoLoginEm: Date | null;
   plano: Plano;
@@ -44,6 +46,7 @@ function montarRow(
   user: {
     id: string;
     name: string;
+    role: string;
     purchaseVerifiedAt: Date | null;
     sessions: Array<{ updatedAt: Date; createdAt: Date }>;
   } | null,
@@ -85,6 +88,7 @@ function montarRow(
     userId: user?.id ?? null,
     name: user?.name ?? null,
     temConta: Boolean(user),
+    ehAdmin: user?.role === "admin",
     ativadoEm: user?.purchaseVerifiedAt ?? null,
     ultimoLoginEm,
     plano: planoDosEntitlements(mapa, productIdsPlano),
@@ -129,9 +133,13 @@ export async function listAlunosAdmin(opts?: {
       id: true,
       name: true,
       email: true,
+      role: true,
       purchaseEmail: true,
       purchaseVerifiedAt: true,
       sessions: {
+        // F051 — sessão de modo suporte é o admin, não o aluno: não conta
+        // como último login.
+        where: { impersonatedBy: null },
         orderBy: { updatedAt: "desc" },
         take: 1,
         select: { updatedAt: true, createdAt: true },

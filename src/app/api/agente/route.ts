@@ -7,7 +7,8 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { requireTenant } from "@/lib/db/scoped";
-import { AuthError } from "@/lib/auth/errors";
+import { AuthError, ImpersonacaoSomenteLeituraError } from "@/lib/auth/errors";
+import { bloquearEscritaSeImpersonando } from "@/lib/auth/require-user";
 import { estornarCota, reservarCota } from "@/lib/limites";
 import { QuotaExcedidaError } from "@/lib/limites/erros";
 import { LlmError } from "@/lib/llm";
@@ -42,9 +43,15 @@ export async function POST(req: Request) {
   let userId: string;
   try {
     ({ userId } = await requireTenant());
+    // F051 — POST de rota não traz `next-action`; o guard é explícito aqui.
+    // Perguntar ao Agente gasta a chave e a cota do aluno.
+    await bloquearEscritaSeImpersonando();
   } catch (e) {
     if (e instanceof AuthError) {
       return NextResponse.json({ erro: "Sessão necessária" }, { status: 401 });
+    }
+    if (e instanceof ImpersonacaoSomenteLeituraError) {
+      return NextResponse.json({ erro: e.message }, { status: 403 });
     }
     throw e;
   }
