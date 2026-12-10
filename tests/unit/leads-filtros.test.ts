@@ -36,6 +36,7 @@ describe("parseFiltroLista", () => {
       semAtendimento: false,
       estagio: null,
       descartados: false,
+      foraDoFunil: false,
     });
     expect(temFiltro(f)).toBe(false);
     expect(whereFiltroLista(f)).toMatchObject({
@@ -363,5 +364,34 @@ describe("ROTULO_ESTAGIO — fonte única do rótulo de estágio", () => {
 
   it("o estado continua `priorizado` no domínio — só o rótulo mudou", () => {
     expect(ESTAGIOS_FUNIL).toContain("priorizado");
+  });
+});
+
+// F032 (emenda 2026-12-10) — chip "Fora do funil".
+describe("chip Fora do funil", () => {
+  it("lê ?funil=fora e esconde todo status do kanban e o descartado", () => {
+    const f = parseFiltroLista({ funil: "fora" });
+    expect(f.foraDoFunil).toBe(true);
+    expect(temFiltro(f)).toBe(true);
+    const where = whereFiltroLista(f) as {
+      status: { notIn: string[] };
+    };
+    for (const coluna of COLUNAS_FUNIL) {
+      for (const st of coluna.status) {
+        expect(where.status.notIn).toContain(st);
+      }
+    }
+    expect(where.status.notIn).toContain("descartado");
+    expect(where.status.notIn).not.toContain("novo");
+  });
+
+  it("vai e volta pela URL", () => {
+    const f = parseFiltroLista({ funil: "fora", telefone: "1" });
+    expect(parseFiltroLista(Object.fromEntries(new URLSearchParams(queryDoFiltro(f))))).toEqual(f);
+  });
+
+  it("é ignorado com recorte de estágio ou na visão de descartados", () => {
+    expect(parseFiltroLista({ funil: "fora", estagio: "abordados" }).foraDoFunil).toBe(false);
+    expect(parseFiltroLista({ funil: "fora", status: "descartados" }).foraDoFunil).toBe(false);
   });
 });

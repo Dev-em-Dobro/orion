@@ -65,6 +65,7 @@ type SearchParams = Promise<{
   telefone?: string;
   atendimento?: string;
   status?: string;
+  funil?: string;
   page?: string;
   /** De onde o aluno veio — decide pra onde a seta "voltar" leva. */
   de?: string;
