@@ -11,7 +11,12 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { requireTenant } from "@/lib/db/scoped";
 import { redirectSeRecursoBloqueado } from "@/lib/planos";
-import { COLUNAS_FUNIL, colunaDoStatus, STATUS_DO_BOARD } from "@/lib/funil";
+import {
+  COLUNA_POR_ID,
+  COLUNAS_FUNIL,
+  colunaDoStatus,
+  STATUS_DO_BOARD,
+} from "@/lib/funil";
 import { hrefDoEstagio } from "@/lib/leads/filtros";
 import { linkWhatsapp } from "@/lib/abordagem/whatsappLink";
 import { EmptyState } from "@/components/empty-state";
@@ -25,6 +30,12 @@ export const dynamic = "force-dynamic";
 /** Teto de cards exibidos por coluna (F034 AC7). */
 const POR_COLUNA = 50;
 
+/**
+ * Teto da coluna expandida por "ver todos" (F034 AC21). Acima disso a coluna
+ * ainda oferece a lista de Leads — proteção de desempenho (F028).
+ */
+const POR_COLUNA_EXPANDIDA = 500;
+
 type LinhaCard = {
   id: string;
   nome: string;
@@ -36,7 +47,14 @@ type LinhaCard = {
   abordagem: string | null;
 };
 
-async function Conteudo({ destaque }: { destaque: string[] }) {
+async function Conteudo({
+  destaque,
+  expandir,
+}: {
+  destaque: string[];
+  /** Id de coluna já validado, ou `null`. */
+  expandir: string | null;
+}) {
   const { userId, whereUser } = await requireTenant();
 
   // Duas queries: os contadores (exatos, por groupBy) e os cards (limitados).
@@ -67,7 +85,7 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
              r.status::text AS status, r.telefone, ult.conteudo AS abordagem
       FROM (
         SELECT l.id, l.nome, l.categoria, l.score, l.score_estimado, l.status,
-               l.telefone, l.status_em,
+               l.telefone, l.status_em, ${colunaSql} AS coluna,
                ROW_NUMBER() OVER (
                  PARTITION BY ${colunaSql}
                  ORDER BY l.score DESC, l.status_em ASC
@@ -83,6 +101,7 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
         LIMIT 1
       ) ult ON TRUE
       WHERE r.rn <= ${POR_COLUNA}
+         OR (r.coluna = ${expandir ?? ""} AND r.rn <= ${POR_COLUNA_EXPANDIDA})
       ORDER BY r.score DESC, r.status_em ASC
     `,
   ]);
@@ -130,14 +149,28 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
     });
   }
 
+  // A URL do board sem `expandir`, preservando o resto (ex.: `destaque`).
+  const hrefFunil = (extra: Record<string, string>) => {
+    const p = new URLSearchParams();
+    if (destaque.length > 0) p.set("destaque", destaque.join(","));
+    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    const q = p.toString();
+    return q ? `/funil?${q}` : "/funil";
+  };
+
   const colunas: ColunaComTotal[] = COLUNAS_FUNIL.map((c) => {
     const totalColuna = totalPorColuna.get(c.id) ?? 0;
     return {
       id: c.id,
       total: totalColuna,
       truncada: totalColuna > (porColuna.get(c.id) ?? 0),
-      // AC18 — a lista recortada pela coluna, não `/leads` cru.
-      href: hrefDoEstagio(c.id),
+      expandida: c.id === expandir,
+      // AC21 — "ver todos" expande a coluna aqui mesmo, por URL (funciona no
+      // modo suporte da F051, que bloqueia Server Action).
+      hrefExpandir: hrefFunil({ expandir: c.id }),
+      hrefRecolher: hrefFunil({}),
+      // Só pra coluna que passa do teto da expandida.
+      hrefLista: hrefDoEstagio(c.id),
     };
   });
 
@@ -147,7 +180,7 @@ async function Conteudo({ destaque }: { destaque: string[] }) {
 export default async function FunilPage({
   searchParams,
 }: {
-  searchParams: Promise<{ destaque?: string }>;
+  searchParams: Promise<{ destaque?: string; expandir?: string }>;
 }) {
   // F035 — gate de plano no servidor, **antes** do JSX: dentro de um
   // <Suspense> o redirect chegaria depois do shell, e viraria 200.
@@ -161,6 +194,9 @@ export default async function FunilPage({
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  // Só id de coluna conhecido vai pro SQL (já parametrizado, mas sem lixo).
+  const expandir =
+    sp.expandir && COLUNA_POR_ID.has(sp.expandir) ? sp.expandir : null;
 
   return (
     <main className="mx-auto max-w-[100rem] px-6 py-10">
@@ -172,7 +208,7 @@ export default async function FunilPage({
 
       <div className="mt-6">
         <Suspense fallback={<SkeletonPulse className="h-64 w-full" />}>
-          <Conteudo destaque={destaque} />
+          <Conteudo destaque={destaque} expandir={expandir} />
         </Suspense>
       </div>
     </main>

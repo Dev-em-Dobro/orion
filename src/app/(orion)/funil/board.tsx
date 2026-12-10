@@ -34,7 +34,14 @@ export type ColunaComTotal = {
   total: number;
   /** `true` quando a coluna tem mais Leads do que os carregados. */
   truncada: boolean;
-  href: string;
+  /** AC21 — coluna aberta por "ver todos" (teto de 500 em vez de 50). */
+  expandida: boolean;
+  /** `/funil?expandir=<coluna>` — expande aqui mesmo, sem sair do board. */
+  hrefExpandir: string;
+  /** `/funil` sem `expandir` — volta ao teto de 50. */
+  hrefRecolher: string;
+  /** Lista de Leads da coluna, pra quem passa até do teto da expandida. */
+  hrefLista: string;
 };
 
 export function Board({
@@ -287,13 +294,38 @@ export function Board({
                 ))}
               </ul>
 
-              {meta?.truncada && (
+              {/* AC21/AC22 — "ver todos" carrega a coluna aqui mesmo. Era um
+                  link pra `/leads`, que tirava o aluno do board — onde ele
+                  queria continuar arrastando. `scroll={false}`: a página e a
+                  rolagem lateral ficam onde estavam. */}
+              {meta && !meta.expandida && meta.truncada && (
                 <Link
-                  href={meta.href}
+                  href={meta.hrefExpandir}
+                  scroll={false}
                   className="mt-3 block text-center text-xs text-primary hover:underline"
                 >
                   ver todos ({meta.total})
                 </Link>
+              )}
+              {meta?.expandida && (
+                <div className="mt-3 flex flex-col items-center gap-1 text-xs">
+                  {/* Passou até do teto da expandida: a lista é o caminho. */}
+                  {meta.truncada && (
+                    <Link
+                      href={meta.hrefLista}
+                      className="text-primary hover:underline"
+                    >
+                      abrir na lista de Leads ({meta.total})
+                    </Link>
+                  )}
+                  <Link
+                    href={meta.hrefRecolher}
+                    scroll={false}
+                    className="text-muted hover:text-zinc-200 hover:underline"
+                  >
+                    mostrar menos
+                  </Link>
+                </div>
               )}
               {daColuna.length === 0 && (
                 <p className="mt-3 text-center text-xs text-muted">vazio</p>
