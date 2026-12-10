@@ -118,8 +118,8 @@ sobreviver a recarregar a página e a abrir em aba nova. Ver `lib/leads/origem.t
 - [ ] **AC6** — Falha na action devolve o card à coluna de origem e mostra erro
       (nada de card "preso" no lugar errado).
 - [ ] **AC7** — Coluna com mais de 50 Leads mostra os 50 primeiros (por score
-      desc) + link "ver todos" pra `/leads` filtrado pela coluna
-      (`?estagio=<coluna>`). O teto de 50 é **por coluna** — ver AC18/AC19.
+      desc) + "ver todos (N)", que **expande a própria coluna** no board
+      (emenda 2026-12-10, AC21). O teto de 50 é **por coluna** — ver AC19.
 - [ ] **AC8** — Isolamento (F015): o board só carrega Leads do usuário logado.
 - [ ] **AC9** — A página respeita o teto de queries da F028 (≤ 4 por request):
       uma query com `groupBy` pros contadores e uma pros cards.
@@ -199,13 +199,38 @@ ganhos e perdidos"*. Eram três defeitos:
    - acima do board há uma **barra de atalhos** (um chip por coluna, com o
      contador) que rola o board até a coluna clicada.
 
-- [ ] **AC18** — "ver todos (N)" abre `/leads` filtrado pela coluna e lista os
-      N Leads dela.
+- [ ] **AC18** — ~~"ver todos (N)" abre `/leads` filtrado pela coluna~~
+      Substituído pelo AC21 (emenda 2026-12-10).
 - [ ] **AC19** — Toda coluna com ≥ 50 Leads mostra 50 cards, independente do
       score das outras colunas.
 - [ ] **AC20** — Os chips acima do board levam a qualquer coluna (incluindo
       Ganhos e Perdidos) com um clique, e a barra de rolagem horizontal fica
       visível sem rolar a página até o fim.
+
+## Emenda 2026-12-10 — "ver todos" expande a coluna, não sai do board
+
+O relato de 2026-12-09 foi lido errado. O aluno não queria a lista filtrada:
+queria **ver os 57 Abordados ali, no kanban**, pra continuar arrastando. Mandar
+pra `/leads` tira ele da superfície de trabalho — e a lista não tem o
+arrastar nem o seletor de coluna.
+
+**A regra nova.**
+- "ver todos (N)" navega para `/funil?expandir=<coluna>`. A coluna expandida
+  carrega até **500** cards; as outras continuam no teto de 50.
+- A coluna expandida mostra **"mostrar menos"** (volta ao teto de 50).
+- Coluna com mais de 500 Leads, mesmo expandida, mostra ainda **"abrir na
+  lista de Leads"** (`/leads?estagio=<coluna>`) — o teto de 500 é a proteção
+  de desempenho da F028 que sobra.
+- Uma coluna expandida por vez: é a que o aluno está trabalhando.
+- **Por URL, não por Server Action.** Navegação comum funciona no modo suporte
+  da [F051](F051-personificacao-suporte.md), que bloqueia toda Server Action —
+  e é exatamente onde o time reproduz relato de aluno. De quebra sobrevive a
+  recarregar e a aba nova. A navegação mantém a rolagem (lateral e da página).
+
+- [ ] **AC21** — Clicar "ver todos (57)" em Abordados mostra os 57 cards
+      **na coluna**, sem sair do `/funil`, mantendo a rolagem lateral.
+- [ ] **AC22** — A coluna expandida tem "mostrar menos", que volta a 50.
+- [ ] **AC23** — Funciona no modo suporte (F051).
 
 ## Decisões de implementação
 - `src/app/(orion)/funil/page.tsx` (server) + `board.tsx` (client, só o
