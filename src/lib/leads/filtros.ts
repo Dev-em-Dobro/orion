@@ -16,6 +16,7 @@ import {
   ONDE_NAO_DESCARTADO,
   ROTULO_ESTAGIO,
   STATUS_DESCARTADO,
+  STATUS_DO_BOARD,
 } from "@/lib/funil";
 import { SCORE_QUALIFICADO } from "@/lib/score/score";
 import { parseFiltroSite, whereFiltroSite, type FiltroSite } from "./filtroSite";
@@ -40,6 +41,12 @@ export type FiltroLista = {
    */
   estagio: RecorteEstagio | null;
   descartados: boolean;
+  /**
+   * F032 (emenda 2026-12-10) — chip "Fora do funil": só Leads que não aparecem
+   * no kanban (F034). Ignorado com `estagio` ou `descartados` — os conjuntos
+   * seriam disjuntos.
+   */
+  foraDoFunil: boolean;
 };
 
 export type RecorteEstagio = {
@@ -60,6 +67,8 @@ export type ParamsLista = {
   /** Estágio do funil. Param próprio: `status` já significa "descartados". */
   estagio?: string;
   status?: string;
+  /** `fora` = chip "Fora do funil". */
+  funil?: string;
 };
 
 /**
@@ -111,6 +120,8 @@ function parseEstagio(raw: string | undefined): RecorteEstagio | null {
 
 export function parseFiltroLista(params: ParamsLista): FiltroLista {
   const scoreBruto = Number.parseInt(params.score ?? "", 10);
+  const estagio = parseEstagio(params.estagio);
+  const descartados = params.status === "descartados";
   return {
     categoria: (params.categoria?.trim() ?? "").slice(0, 80) || null,
     site: parseFiltroSite(params.site),
@@ -120,8 +131,9 @@ export function parseFiltroLista(params: ParamsLista): FiltroLista {
         : null,
     comTelefone: params.telefone === "1",
     semAtendimento: params.atendimento === "nao",
-    estagio: parseEstagio(params.estagio),
-    descartados: params.status === "descartados",
+    estagio,
+    descartados,
+    foraDoFunil: params.funil === "fora" && !estagio && !descartados,
   };
 }
 
@@ -133,7 +145,8 @@ export function temFiltro(f: FiltroLista): boolean {
     f.scoreMin !== null ||
     f.comTelefone ||
     f.semAtendimento ||
-    f.estagio !== null
+    f.estagio !== null ||
+    f.foraDoFunil
   );
 }
 
@@ -145,6 +158,11 @@ export function whereFiltroLista(f: FiltroLista): Prisma.LeadWhereInput {
     // visão padrão de "tudo menos descartado". `in` cobre coluna (vários
     // status) e status solto (lista de um) com o mesmo caminho.
     ...(f.estagio ? { status: { in: f.estagio.status } } : {}),
+    // Chip "Fora do funil": derivado do board, não `status: "novo"` na mão —
+    // se um status novo ganhar coluna, o chip acompanha sozinho.
+    ...(f.foraDoFunil
+      ? { status: { notIn: [...STATUS_DO_BOARD, STATUS_DESCARTADO] } }
+      : {}),
     ...(f.categoria ? { categoria: f.categoria } : {}),
     ...(f.site ? whereFiltroSite(f.site) : {}),
     ...(f.scoreMin !== null ? { score: { gte: f.scoreMin } } : {}),
@@ -175,6 +193,7 @@ export function queryDoFiltro(
   if (f.semAtendimento) p.set("atendimento", "nao");
   if (f.estagio) p.set("estagio", f.estagio.token);
   if (f.descartados) p.set("status", "descartados");
+  if (f.foraDoFunil) p.set("funil", "fora");
   for (const [k, v] of Object.entries(extra)) {
     if (v !== undefined && v !== "") p.set(k, String(v));
   }
@@ -198,6 +217,7 @@ export function hrefDoEstagio(token: string): string {
     semAtendimento: false,
     estagio,
     descartados: false,
+    foraDoFunil: false,
   });
   return q ? `/leads?${q}` : "/leads";
 }

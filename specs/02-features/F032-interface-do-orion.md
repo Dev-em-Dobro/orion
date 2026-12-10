@@ -527,6 +527,25 @@ não era acidental — era estrutural:
   Descartados`. Os chips **compõem** com os filtros que já existem (categoria,
   tipo de site) e vivem na URL (`?` params), pra o link ser compartilhável e o
   back do navegador funcionar.
+- **Chip "Fora do funil"** (emenda 2026-12-10). Relato de aluno: *"quando
+  envio um lead pro funil ele continua aparecendo na aba Leads; os que já
+  estão em atendimento se misturam com os novos e fica difícil puxar Lead
+  novo"*. O chip mostra só os Leads que **não aparecem no kanban**
+  ([F034](F034-funil-kanban.md)): status fora de `STATUS_DO_BOARD` e não
+  descartado — hoje, `novo`.
+  - URL: `?funil=fora`. Compõe com categoria, site, score e telefone.
+  - **Opt-in, não padrão**: a lista continua sendo o histórico completo pra
+    quem trabalha por ela; sumir com o Lead automaticamente tiraria o caminho
+    de busca/categoria/score e a navegação ‹ › de quem já está nele.
+  - Consequência aceita: Lead promovido a "Pronto pra abordar" pelo
+    aprofundamento (F025) já está na coluna Prontos do kanban, então também
+    some com o chip ligado — o chip significa "o que não está no kanban".
+  - Não combina com recorte de estágio nem com Descartados (seriam conjuntos
+    disjuntos): esses vencem e o chip é ignorado.
+  - [ ] **AC-FF1** — Com "Fora do funil", Lead mandado pro funil (ou em
+        qualquer coluna do kanban) não aparece; Lead `novo` aparece.
+  - [ ] **AC-FF2** — O chip vive na URL e é preservado no detalhe e na
+        navegação ‹ › do Lead.
 - **Seleção em massa**: checkbox por card + "Selecionar todos (da página)".
   Ações em lote na barra que aparece com a seleção: **Descartar**
   ([F024](F024-estado-do-lead-reversivel.md)) e **Exportar CSV**.

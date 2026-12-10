@@ -39,6 +39,7 @@ type SearchParams = Promise<{
   atendimento?: string;
   estagio?: string;
   status?: string;
+  funil?: string;
 }>;
 
 /**

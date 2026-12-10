@@ -33,6 +33,7 @@ const NEUTRO: FiltroLista = {
   semAtendimento: false,
   estagio: null,
   descartados: false,
+  foraDoFunil: false,
 };
 
 function Spinner() {
@@ -82,6 +83,13 @@ export function ChipsFiltro({
       label: "Com telefone",
       ativo: filtro.comTelefone,
       destino: filtro.comTelefone ? base : { ...base, comTelefone: true },
+    },
+    // Emenda F032 2026-12-10 — esconde quem já está no kanban (F034), pra
+    // Lead novo não se misturar com quem já está em atendimento.
+    {
+      label: "Fora do funil",
+      ativo: filtro.foraDoFunil,
+      destino: filtro.foraDoFunil ? base : { ...base, foraDoFunil: true },
     },
     // F026 — o chip "WhatsApp no braço" saiu do enxugamento de 2026-08-13.
     // O filtro em si continua de pé (`?atendimento=` na URL, `whereFiltroLista`)
