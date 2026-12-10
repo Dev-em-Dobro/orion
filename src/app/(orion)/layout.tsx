@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { AuthError } from "@/lib/auth/errors";
-import { requireUser } from "@/lib/auth/require-user";
+import { requireUser, sessaoAtual } from "@/lib/auth/require-user";
+import { FaixaPersonificacao } from "@/components/faixa-personificacao";
 
 export default async function OrionLayout({
   children,
@@ -20,8 +21,9 @@ export default async function OrionLayout({
   //
   // Custo zero: `requireUser` é memoizado por request (F028 H5), então esta
   // chamada é a mesma que as páginas fazem depois.
+  let email: string;
   try {
-    await requireUser();
+    ({ email } = await requireUser());
   } catch (e) {
     if (e instanceof AuthError) {
       // Apagar o cookie é obrigatório: só redirecionar faria loop, porque o
@@ -31,5 +33,14 @@ export default async function OrionLayout({
     throw e;
   }
 
-  return children;
+  // F051 — modo suporte: faixa em toda tela autenticada. `sessaoAtual` é a
+  // mesma consulta memoizada do `requireUser` acima — custo zero.
+  const personificada = Boolean((await sessaoAtual())?.session.impersonatedBy);
+
+  return (
+    <>
+      {personificada && <FaixaPersonificacao email={email} />}
+      {children}
+    </>
+  );
 }
