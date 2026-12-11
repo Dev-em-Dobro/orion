@@ -125,6 +125,9 @@ Implementada — 2026-08-11 · parte do [revamp do fluxo](../10-revamp-do-fluxo.
 >
 > ### Cortesia Pro no Elite (emenda 2026-08-24)
 >
+> **Emenda 2026-12-08 ([F046](F046-pro-club-cortesia-pro-90-dias.md)):** a oferta PRO
+> do Club (compras novas) também ganha esta cortesia de 90 dias.
+>
 > O lote `scripts/conceder-trial-pro.mjs` cobriu quem **já tinha** `User` na
 > hora em que rodou. Elite **novo** (webhook Hubla/TMB, ou verificação F019.1
 > sem cortesia ainda) passa a ganhar o mesmo Pro sintético, com janela

@@ -4,7 +4,11 @@
 import { prisma } from "@/lib/db";
 import { productIdsCortesiaPro } from "@/lib/tmb/interpretar";
 import { TMB_CODE_BLACK_INFINITA } from "@/lib/tmb/tipos";
-import { HUBLA_PRODUCT_ID_BLACK_FRIDAY } from "@/lib/hubla/produtos";
+import {
+  HUBLA_PRODUCT_ID_BLACK_FRIDAY,
+  idsOfertaProHubla,
+  idsProdutoClubProAcessoHubla,
+} from "@/lib/hubla/produtos";
 import {
   TRIAL_PRO_FIM_ISO,
   dataExpiracaoCortesia,
@@ -105,11 +109,20 @@ export async function revogarCortesiaPro(email: string): Promise<void> {
   });
 }
 
-/** Revoga a cortesia só se não restar nenhum Elite de acesso ativo. */
+/**
+ * Revoga a cortesia só se não restar nenhum Elite nem PRO Hubla (F046) de
+ * acesso ativo.
+ */
 export async function revogarCortesiaProSeSemAcesso(
   email: string,
 ): Promise<void> {
-  const ids = productIdsCortesiaPro();
+  const ids = [
+    ...new Set([
+      ...productIdsCortesiaPro(),
+      ...idsOfertaProHubla(),
+      ...idsProdutoClubProAcessoHubla(),
+    ]),
+  ];
   if (ids.length > 0) {
     const outro = await prisma.hublaEntitlement.findFirst({
       where: {

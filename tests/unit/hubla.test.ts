@@ -182,7 +182,7 @@ describe("hubla interpretar", () => {
     eliteProductIds: [produtoClub],
   };
 
-  it("mesmo produto Club: oferta PRO concede Free sem cortesia", () => {
+  it("F046 — mesmo produto Club: oferta PRO concede acesso + cortesia Pro", () => {
     const acao = interpretarEventoHubla(
       {
         type: "customer.member_added",
@@ -217,7 +217,8 @@ describe("hubla interpretar", () => {
     expect(acao.acao).toBe("conceder");
     if (acao.acao !== "conceder") return;
     expect(acao.chaveEntitlement).toBe(ofertaProCopia);
-    expect(acao.cortesiaPro).toBe(false);
+    expect(acao.cortesiaPro).toBe(true);
+    expect(acao.cortesiaProAnual).toBeUndefined();
     expect(acao.email).toBe("ferramentasdevemdobro@gmail.com");
   });
 
@@ -245,7 +246,7 @@ describe("hubla interpretar", () => {
     expect(acao.cortesiaPro).toBe(true);
   });
 
-  it("oferta PRO oficial (id = checkout slug) concede Free sem cortesia", () => {
+  it("F046 — oferta PRO oficial (id = checkout slug) concede cortesia Pro 90d", () => {
     const acao = interpretarEventoHubla(
       {
         type: "customer.member_added",
@@ -266,7 +267,26 @@ describe("hubla interpretar", () => {
     expect(acao.acao).toBe("conceder");
     if (acao.acao !== "conceder") return;
     expect(acao.chaveEntitlement).toBe(ofertaProOficial);
-    expect(acao.cortesiaPro).toBe(false);
+    expect(acao.cortesiaPro).toBe(true);
+    expect(acao.cortesiaProAnual).toBeUndefined();
+  });
+
+  it("F046 — produto PRO separado (HUBLA_PRODUCT_ID_CLUB_PRO) ganha cortesia", () => {
+    const acao = interpretarEventoHubla(
+      {
+        type: "customer.member_added",
+        event: {
+          product: { id: "pro-club-297" },
+          user: { email: "a@b.com" },
+          subscription: { status: "active" },
+        },
+      },
+      { ...filtroClub, productIds: [produtoClub, "pro-club-297"], clubProProductIds: ["pro-club-297"] },
+    );
+    expect(acao.acao).toBe("conceder");
+    if (acao.acao !== "conceder") return;
+    expect(acao.chaveEntitlement).toBe("pro-club-297");
+    expect(acao.cortesiaPro).toBe(true);
   });
 
   it("oferta PRO ausente na env mas presente no payload não vira Elite", () => {
