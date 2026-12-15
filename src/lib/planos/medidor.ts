@@ -10,7 +10,7 @@
 // consumo já apurado pela régua velha. O contador novo vive em
 // `UsoMensalOperacao`, junto com os outros cinco (ver `medidor-mensal.ts`).
 
-import { limiteMensal, type Plano } from "./catalogo";
+import { type Plano } from "./catalogo";
 import { competenciaDe } from "./competencia";
 import { usoDaOperacao } from "./medidor-mensal";
 import { planoDoUsuario } from "./resolver";
@@ -37,7 +37,8 @@ export async function usoDoPlano(
     plano,
     competencia: competenciaDe(agora),
     usado: uso.usado,
-    limite: limiteMensal(plano),
+    // F052 — já vem com o bônus vigente aplicado.
+    limite: uso.limite,
     restante: uso.restante,
     fracao: uso.fracao,
   };

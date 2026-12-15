@@ -11,6 +11,7 @@
 
 import type { OperacaoMensal as OperacaoPrisma, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { bonusDoUsuario, limiteEfetivo, tetoComBonus } from "./bonus";
 import {
   limiteDaOperacao,
   type OperacaoMensal,
@@ -65,7 +66,8 @@ export async function usoDaOperacao(
     planoDoUsuario(userId),
     contador(userId, operacao, competencia),
   ]);
-  const limite = limiteDaOperacao(plano, operacao);
+  // F052 — o bônus vigente pode subir o teto do plano.
+  const limite = await limiteEfetivo(userId, plano, operacao, agora);
   return {
     operacao,
     usado,
@@ -82,17 +84,23 @@ export async function usoMensalCompleto(
   agora: Date = new Date(),
 ): Promise<UsoMensalOperacao[]> {
   const competencia = competenciaDe(agora);
-  const [plano, linhas] = await Promise.all([
+  const [plano, linhas, bonus] = await Promise.all([
     planoDoUsuario(userId),
     prisma.usoMensalOperacao.findMany({
       where: { user_id: userId, competencia },
       select: { operacao: true, contador: true },
     }),
+    bonusDoUsuario(userId),
   ]);
   const porOperacao = new Map(linhas.map((l) => [l.operacao, l.contador]));
   return operacoes.map((operacao) => {
     const usado = porOperacao.get(paraPrisma(operacao)) ?? 0;
-    const limite = limiteDaOperacao(plano, operacao);
+    const limite = tetoComBonus(
+      limiteDaOperacao(plano, operacao),
+      bonus,
+      operacao,
+      agora,
+    );
     return {
       operacao,
       usado,
@@ -114,7 +122,8 @@ export async function restanteDaOperacao(
     planoDoUsuario(userId),
     contador(userId, operacao, competencia),
   ]);
-  const limite = limiteDaOperacao(plano, operacao);
+  // F052 — o bônus vigente pode subir o teto do plano.
+  const limite = await limiteEfetivo(userId, plano, operacao, agora);
   return { restante: Math.max(0, limite - usado), limite, plano };
 }
 

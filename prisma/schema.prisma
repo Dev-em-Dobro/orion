@@ -401,6 +401,28 @@ model UsoMensalOperacao {
   @@map("uso_mensal_operacao")
 }
 
+/// F052 — teto maior numa operação mensal, por e-mail e por tempo limitado
+/// (ex.: Desafio de dez/jan, 300 → 500 Leads novos). Não é plano nem
+/// entitlement: não passa pela Hubla e não libera acesso. O teto efetivo é
+/// `max(plano, bônus vigentes)`.
+model BonusLimite {
+  id         String         @id @default(cuid())
+  /// Normalizado (trim + minúsculas), casado contra `email` e `purchaseEmail`.
+  email      String
+  operacao   OperacaoMensal
+  teto       Int
+  inicio     DateTime
+  fim        DateTime
+  /// Etiqueta do lote, ex. "desafio-2026-12". Revogar é por motivo.
+  motivo     String
+  created_at DateTime       @default(now())
+  updated_at DateTime       @updatedAt
+
+  @@unique([email, operacao, motivo])
+  @@index([email])
+  @@map("bonus_limite")
+}
+
 model DailyUsage {
   id        String         @id @default(cuid())
   user_id   String
